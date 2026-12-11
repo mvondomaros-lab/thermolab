@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "thermolab"
+version = "0.3.0"
+description = "Workshop and Python package for transparent computational thermochemistry: from structures and frequencies to free energies."
+readme = "Readme.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Michael von Domaros" }]
+requires-python = ">=3.12"
+dependencies = ["numpy"]
+keywords = ["thermochemistry", "computational chemistry", "free energy", "teaching"]
+
+[project.urls]
+Repository = "https://github.com/mvondomaros-lab/thermolab"
+
+[project.optional-dependencies]
+# Everything beyond the pure-NumPy thermochemistry core.
+chem = ["rdkit", "pyscf", "geometric", "cclib"]
+notebook = ["matplotlib", "ipywidgets", "py3Dmol", "pandas"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/thermolab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["engine: needs an external program (xtb, crest) and may take seconds"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]

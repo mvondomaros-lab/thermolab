@@ -1,0 +1,20 @@
+# ethane: optimisation and harmonic frequencies
+memory 2 GB
+
+molecule ethane {
+  0 1
+  C -0.760226 0.016607 0.021929
+  C 0.760226 -0.016607 -0.021929
+  H -1.146228 -0.838771 0.572011
+  H -1.109496 0.923273 0.511039
+  H -1.173004 -0.009601 -0.984146
+  H 1.109495 -0.923272 -0.511040
+  H 1.146228 0.838772 -0.572011
+  H 1.173004 0.009600 0.984146
+}
+
+set basis def2-SVP
+set g_convergence gau_tight
+
+optimize('b3lyp')
+frequency('b3lyp')

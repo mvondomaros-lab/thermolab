@@ -1,0 +1,143 @@
+"""Reactions: differences of H, S, G and the equilibrium constant."""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+
+from .constants import K_B, R, ROOM_TEMPERATURE, STANDARD_CONCENTRATION, STANDARD_PRESSURE
+
+LN10 = math.log(10)
+
+
+def standard_state_shift(T: float = ROOM_TEMPERATURE, p: float = STANDARD_PRESSURE) -> float:
+    """Free energy change in kJ/mol on compressing an ideal gas from p to 1 mol/L.
+
+    N k_B T ln(c / (p / k_B T)); 7.96 kJ/mol at 298.15 K and 1 bar. Add it to
+    the gas-phase G of every species whose reference state is 1 mol/L.
+    """
+    return R * T * math.log(STANDARD_CONCENTRATION * K_B * T / p) / 1e3
+
+
+def factor_in_K(delta_g: float, T: float = ROOM_TEMPERATURE) -> float:
+    """Factor by which K changes when Delta G shifts by ``delta_g`` kJ/mol."""
+    return math.exp(-delta_g * 1e3 / (R * T))
+
+
+def decade(T: float = ROOM_TEMPERATURE) -> float:
+    """Free energy in kJ/mol that changes K by a factor of 10 (5.7 at 298 K)."""
+    return R * T * LN10 / 1e3
+
+
+def parse_equation(equation: str) -> dict[str, float]:
+    """``"CO + H2O -> CO2 + H2"`` -> ``{"CO": -1, "H2O": -1, "CO2": 1, "H2": 1}``."""
+    sides = re.split(r"\s*(?:->|=>|<=>|=|⇌|→)\s*", equation.strip())
+    if len(sides) != 2:
+        raise ValueError(f"cannot read reaction {equation!r}")
+    coefficients: dict[str, float] = {}
+    for sign, side in zip((-1, 1), sides):
+        for term in re.split(r"\s+\+\s+", side.strip()):
+            match = re.fullmatch(r"(\d+(?:\.\d+)?)?\s*(\S+)", term.strip())
+            if not match:
+                raise ValueError(f"cannot read term {term!r}")
+            name = match.group(2)
+            coefficients[name] = coefficients.get(name, 0.0) + sign * float(match.group(1) or 1)
+    return coefficients
+
+
+@dataclass(frozen=True)
+class Reaction:
+    """A reaction and the thermodynamic functions of its species.
+
+    Parameters
+    ----------
+    equation : e.g. ``"CO + H2O -> CO2 + H2"``; species names are free labels
+        separated by `` + `` (so ``H3O+`` is a valid name).
+    species : ``{name: Thermochemistry}`` (or anything with H, S, G in molar
+        units and a temperature ``T``).
+    shifts : optional ``{name: kJ/mol}`` added to G of a species, e.g. a
+        solvation free energy or :func:`standard_state_shift`.
+    """
+
+    equation: str
+    species: dict
+    shifts: dict | None = None
+
+    @property
+    def coefficients(self) -> dict[str, float]:
+        coefficients = parse_equation(self.equation)
+        missing = set(coefficients) - set(self.species)
+        if missing:
+            raise KeyError(f"no data for {sorted(missing)}")
+        return coefficients
+
+    @property
+    def T(self) -> float:
+        temperatures = {round(getattr(s, "T", ROOM_TEMPERATURE), 6) for s in self.species.values()}
+        if len(temperatures) != 1:
+            raise ValueError("all species must be evaluated at the same temperature")
+        return temperatures.pop()
+
+    def _delta(self, attribute: str) -> float:
+        return sum(
+            nu * getattr(self.species[name], attribute) for name, nu in self.coefficients.items()
+        )
+
+    @property
+    def dE(self) -> float:
+        """Difference of electronic energies, kJ/mol."""
+        return self._delta("E_el")
+
+    @property
+    def dH(self) -> float:
+        return self._delta("H")
+
+    @property
+    def dS(self) -> float:
+        """Reaction entropy in J/(mol K)."""
+        return self._delta("S")
+
+    @property
+    def dG(self) -> float:
+        shifts = self.shifts or {}
+        extra = sum(nu * shifts.get(name, 0.0) for name, nu in self.coefficients.items())
+        return self._delta("G") + extra
+
+    @property
+    def dn(self) -> float:
+        """Change in the number of molecules."""
+        return sum(self.coefficients.values())
+
+    @property
+    def lnK(self) -> float:
+        return -self.dG * 1e3 / (R * self.T)
+
+    @property
+    def K(self) -> float:
+        """Equilibrium constant for the reference states of the species' G."""
+        return math.exp(self.lnK)
+
+    @property
+    def pK(self) -> float:
+        return -self.lnK / LN10
+
+    def table(self):
+        """Contributions of each kind of motion to the reaction quantities."""
+
+        total = None
+        for name, nu in self.coefficients.items():
+            part = self.species[name].table() * nu
+            total = part if total is None else total.add(part, fill_value=0.0)
+        total.index.name = self.equation
+        order = [row for row in total.index if row != "total"] + ["total"]
+        return total.loc[order]
+
+    def __repr__(self) -> str:
+        return (
+            f"Reaction({self.equation}, T = {self.T:g} K: dH = {self.dH:.2f} kJ/mol, "
+            f"dS = {self.dS:.2f} J/(mol K), dG = {self.dG:.2f} kJ/mol, K = {self.K:.3g})"
+        )
+
+
+__all__ = ["Reaction", "decade", "factor_in_K", "parse_equation", "standard_state_shift"]

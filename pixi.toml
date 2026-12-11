@@ -1,0 +1,48 @@
+[workspace]
+channels = ["https://prefix.dev/conda-forge"]
+name = "thermolab"
+platforms = ["linux-64", "osx-arm64"]
+version = "0.3.0"
+
+[activation.env]
+# Keep calculations polite on shared machines; raise for your own hardware.
+OMP_NUM_THREADS = "2"
+MKL_NUM_THREADS = "2"
+OPENBLAS_NUM_THREADS = "2"
+OMP_STACKSIZE = "1G"
+
+[tasks]
+work = "python tools/working_copies.py"
+lab = { cmd = "jupyter lab work/00_start.ipynb", depends-on = ["work"] }
+check = "python -m thermolab"
+test = "pytest -q"
+build = "python tools/build_notebooks.py"
+test-notebooks = "python -u tools/run_notebooks.py solutions"
+install-kernel = "python -m ipykernel install --user --name thermolab --display-name 'Python (thermolab)'"
+
+[dependencies]
+python = "3.12.*"
+numpy = ">=2.1,<3"
+scipy = ">=1.14,<2"
+pandas = ">=2.2,<3"
+matplotlib = ">=3.10,<4"
+xtb = "6.7.*"
+crest = ">=3.0,<4"
+pyscf = ">=2.11.0,<3"
+pyscf-dispersion = ">=1.3.0,<2"
+geometric = ">=1.1,<2"
+rdkit = ">=2025.9.3,<2026"
+cclib = ">=1.8,<2"
+jupyterlab = ">=4.5.0,<5"
+jupyterlab-myst = ">=2.4.2,<3"
+ipywidgets = ">=8.1.8,<9"
+ipykernel = ">=6.29,<8"
+py3dmol = ">=2.4,<4"
+nbclient = ">=0.10,<1"
+nbformat = ">=5.10,<6"
+pytest = ">=8,<10"
+ruff = ">=0.14.7,<0.15"
+hatchling = "*"
+
+[pypi-dependencies]
+thermolab = { path = ".", editable = true }

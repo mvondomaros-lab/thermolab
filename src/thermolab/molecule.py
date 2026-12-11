@@ -1,0 +1,276 @@
+"""Molecular geometry: atoms, masses, moments of inertia and symmetry number."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+import numpy as np
+
+from .constants import AMU, ANGSTROM, BOHR, atomic_mass, atomic_number
+
+# Rotational symmetry number of each point group (n is filled in below).
+_SIGMA_FIXED = {
+    "C1": 1, "Cs": 1, "Ci": 1, "Coov": 1, "Dooh": 2,
+    "T": 12, "Td": 12, "Th": 12, "O": 24, "Oh": 24, "I": 60, "Ih": 60,
+}  # fmt: skip
+
+
+def symmetry_number_of(point_group: str) -> int:
+    """Rotational symmetry number sigma of a point group label such as ``D6h``.
+
+    sigma counts the proper rotations that map the molecule onto itself:
+    n for C_n, C_nv, C_nh; 2n for D_n, D_nh, D_nd; n for S_2n.
+    """
+    if point_group in _SIGMA_FIXED:
+        return _SIGMA_FIXED[point_group]
+    match = re.fullmatch(r"([CDS])(\d+)[vhd]?", point_group)
+    if not match:
+        raise ValueError(f"unknown point group {point_group!r}")
+    kind, n = match.group(1), int(match.group(2))
+    return {"C": n, "D": 2 * n, "S": n // 2}[kind]
+
+
+@dataclass(frozen=True)
+class Molecule:
+    """A molecular geometry.
+
+    Parameters
+    ----------
+    symbols : element symbols; ``D`` and ``T`` denote hydrogen isotopes.
+    coords : Cartesian coordinates in Angstrom, shape (n, 3).
+    charge : total charge in units of e.
+    multiplicity : spin multiplicity 2S + 1 (= electronic degeneracy g).
+    masses : atomic masses in u; defaults to natural average masses.
+    name : free label used in tables and plots.
+    """
+
+    symbols: tuple[str, ...]
+    coords: np.ndarray
+    charge: int = 0
+    multiplicity: int = 1
+    masses: np.ndarray | None = None
+    name: str = ""
+    sigma: int | None = field(default=None, repr=False)
+    smiles: str | None = field(default=None, repr=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "symbols", tuple(s.strip().capitalize() for s in self.symbols))
+        coords = np.array(self.coords, dtype=float).reshape(-1, 3)
+        if len(coords) != len(self.symbols):
+            raise ValueError("number of symbols and coordinates differ")
+        object.__setattr__(self, "coords", coords)
+        if self.masses is None:
+            masses = np.array([atomic_mass(s) for s in self.symbols])
+        else:
+            masses = np.array(self.masses, dtype=float)
+        object.__setattr__(self, "masses", masses)
+
+    # ---------------------------------------------------------------- creation
+
+    @classmethod
+    def from_xyz(cls, source: str | Path, **kwargs) -> Molecule:
+        """Read an xyz file, or parse xyz text / a bare ``symbol x y z`` block."""
+        text = str(source)
+        if "\n" not in text and Path(text).exists():
+            kwargs.setdefault("name", Path(text).stem)
+            text = Path(text).read_text()
+        lines = [line for line in text.strip().splitlines()]
+        if lines and lines[0].strip().isdigit():
+            n = int(lines[0])
+            lines = lines[2 : 2 + n]
+        symbols, coords = [], []
+        for line in lines:
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            symbols.append(parts[0])
+            coords.append([float(x) for x in parts[1:4]])
+        return cls(tuple(symbols), np.array(coords), **kwargs)
+
+    @classmethod
+    def from_smiles(cls, smiles: str, name: str = "", seed: int = 1) -> Molecule:
+        """Build a 3D starting geometry from a SMILES string (RDKit, ETKDG + MMFF).
+
+        The result is a reasonable guess, not an optimised structure. Charge is
+        taken from the SMILES, the multiplicity from the number of radical electrons.
+        """
+        from rdkit import Chem, RDLogger
+        from rdkit.Chem import AllChem
+
+        RDLogger.DisableLog("rdApp.*")
+        rd = Chem.AddHs(Chem.MolFromSmiles(smiles))
+        if rd.GetNumAtoms() == 1:
+            coords = np.zeros((1, 3))
+        else:
+            params = AllChem.ETKDGv3()
+            params.randomSeed = seed
+            if AllChem.EmbedMolecule(rd, params) != 0:
+                raise ValueError(f"could not embed {smiles!r} in 3D")
+            if AllChem.MMFFHasAllMoleculeParams(rd):
+                AllChem.MMFFOptimizeMolecule(rd, maxIters=500)
+            coords = rd.GetConformer().GetPositions()
+        radicals = sum(a.GetNumRadicalElectrons() for a in rd.GetAtoms())
+        return cls(
+            tuple(a.GetSymbol() for a in rd.GetAtoms()),
+            coords,
+            charge=Chem.GetFormalCharge(rd),
+            multiplicity=radicals + 1,
+            name=name or smiles,
+            smiles=smiles,
+        )
+
+    # ------------------------------------------------------------ modification
+
+    def with_coords(self, coords) -> Molecule:
+        return replace(self, coords=np.array(coords, dtype=float))
+
+    def with_masses(self, changes: dict[int, float]) -> Molecule:
+        """Copy with the masses (in u) of selected atoms (0-based index) replaced."""
+        masses = self.masses.copy()
+        for index, mass in changes.items():
+            masses[index] = mass
+        return replace(self, masses=masses)
+
+    def with_sigma(self, sigma: int) -> Molecule:
+        """Copy with a fixed rotational symmetry number instead of the detected one."""
+        return replace(self, sigma=int(sigma))
+
+    # --------------------------------------------------------------- properties
+
+    @property
+    def natoms(self) -> int:
+        return len(self.symbols)
+
+    @property
+    def numbers(self) -> np.ndarray:
+        return np.array([atomic_number(s) for s in self.symbols])
+
+    @property
+    def mass(self) -> float:
+        """Total mass in u."""
+        return float(self.masses.sum())
+
+    @property
+    def formula(self) -> str:
+        counts: dict[str, int] = {}
+        for s in self.symbols:
+            counts[s] = counts.get(s, 0) + 1
+        order = [s for s in ("C", "H") if s in counts] + sorted(set(counts) - {"C", "H"})
+        text = "".join(s + (str(counts[s]) if counts[s] > 1 else "") for s in order)
+        if self.charge:
+            text += ("+" if self.charge > 0 else "-") * abs(self.charge)
+        return text
+
+    @property
+    def center_of_mass(self) -> np.ndarray:
+        return self.masses @ self.coords / self.masses.sum()
+
+    def inertia_tensor(self) -> np.ndarray:
+        """Inertia tensor about the centre of mass in kg m^2."""
+        r = (self.coords - self.center_of_mass) * ANGSTROM
+        m = self.masses * AMU
+        return np.einsum("i,ij,ij->", m, r, r) * np.eye(3) - np.einsum("i,ij,ik->jk", m, r, r)
+
+    def moments_of_inertia(self) -> np.ndarray:
+        """Principal moments of inertia in kg m^2, ascending; tiny values clipped to 0."""
+        moments = np.linalg.eigvalsh(self.inertia_tensor())
+        moments[moments < 1e-6 * max(moments.max(), 1e-60)] = 0.0
+        return moments
+
+    @property
+    def shape(self) -> str:
+        """``atom``, ``linear`` or ``nonlinear``."""
+        if self.natoms == 1:
+            return "atom"
+        return "linear" if self.moments_of_inertia()[0] == 0.0 else "nonlinear"
+
+    def point_group(self, tolerance: float = 0.05) -> str:
+        """Point group label, detected with PySCF within ``tolerance`` (Angstrom).
+
+        Optimised geometries are symmetric only to numerical accuracy, hence the
+        generous default. Isotopic substitution is taken into account through the masses.
+        """
+        from pyscf.symm import geom
+
+        # Isotopes break symmetry: label substituted atoms so they count as a new kind.
+        labels = []
+        for s, m in zip(self.symbols, self.masses):
+            element = "H" if s in ("D", "T") else s
+            substituted = abs(m - atomic_mass(element)) > 0.05
+            labels.append(f"{element}{round(m)}" if substituted else element)
+        atoms = list(zip(labels, self.coords / (BOHR / ANGSTROM)))
+        old = geom.TOLERANCE
+        geom.TOLERANCE = tolerance / (BOHR / ANGSTROM)
+        try:
+            return geom.detect_symm(atoms)[0]
+        finally:
+            geom.TOLERANCE = old
+
+    @property
+    def is_chiral(self) -> bool:
+        """True if this geometry cannot be superimposed on its mirror image."""
+        if self.natoms < 4:
+            return False
+        return re.fullmatch(r"C\d+|D\d+|T|O|I", self.point_group()) is not None
+
+    def named(self, name: str) -> Molecule:
+        return replace(self, name=name)
+
+    @property
+    def symmetry_number(self) -> int:
+        """Rotational symmetry number sigma (fixed value, or from the point group)."""
+        if self.sigma is not None:
+            return self.sigma
+        if self.natoms == 1:
+            return 1
+        return symmetry_number_of(self.point_group())
+
+    def distance(self, i: int, j: int) -> float:
+        """Distance between atoms i and j (0-based) in Angstrom."""
+        return float(np.linalg.norm(self.coords[i] - self.coords[j]))
+
+    def angle(self, i: int, j: int, k: int) -> float:
+        """Angle i-j-k in degrees."""
+        a, b = self.coords[i] - self.coords[j], self.coords[k] - self.coords[j]
+        return float(np.degrees(np.arccos(a @ b / np.linalg.norm(a) / np.linalg.norm(b))))
+
+    # ------------------------------------------------------------------ output
+
+    def to_xyz(self, comment: str = "") -> str:
+        lines = [str(self.natoms), comment or self.name]
+        symbols = ["H" if s in ("D", "T") else s for s in self.symbols]
+        lines += [
+            f"{s:2s} {x:16.10f} {y:16.10f} {z:16.10f}" for s, (x, y, z) in zip(symbols, self.coords)
+        ]
+        return "\n".join(lines) + "\n"
+
+    def to_dict(self) -> dict:
+        return {
+            "symbols": list(self.symbols),
+            "coords": self.coords.tolist(),
+            "charge": self.charge,
+            "multiplicity": self.multiplicity,
+            "masses": self.masses.tolist(),
+            "name": self.name,
+            "sigma": self.sigma,
+            "smiles": self.smiles,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Molecule:
+        return cls(
+            tuple(data["symbols"]),
+            np.array(data["coords"]),
+            charge=data.get("charge", 0),
+            multiplicity=data.get("multiplicity", 1),
+            masses=data.get("masses"),
+            name=data.get("name", ""),
+            sigma=data.get("sigma"),
+            smiles=data.get("smiles"),
+        )
+
+    def __repr__(self) -> str:
+        label = f"{self.name!r}, " if self.name else ""
+        return f"Molecule({label}{self.formula}, {self.natoms} atoms)"

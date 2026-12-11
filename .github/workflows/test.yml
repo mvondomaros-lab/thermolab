@@ -1,0 +1,32 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  install-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose the installation folder
+        run: echo "THERMOLAB_HOME=$RUNNER_TEMP/thermolab" >> "$GITHUB_ENV"
+      - name: Install the way participants do
+        run: THERMOLAB_REPO="$GITHUB_WORKSPACE" THERMOLAB_BRANCH="$GITHUB_REF_NAME" bash install.sh
+      - name: Unit tests
+        run: cd "$THERMOLAB_HOME" && "$HOME/.pixi/bin/pixi" run test
+      - name: Solved notebooks
+        run: cd "$THERMOLAB_HOME" && "$HOME/.pixi/bin/pixi" run test-notebooks
+      - name: Update keeps edited notebooks
+        run: |
+          cd "$THERMOLAB_HOME"
+          echo " " >> notebooks/00_start.ipynb
+          THERMOLAB_REPO="$GITHUB_WORKSPACE" bash install.sh
+          git diff --quiet
+          ls work/00_start.kept-*.ipynb

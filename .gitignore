@@ -1,0 +1,16 @@
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+.ipynb_checkpoints
+.virtual_documents
+__pycache__
+.DS_Store
+
+# caches and scratch
+.thermolab/
+.pytest_cache/
+*.egg-info/
+dist/
+
+# your working copies of the notebooks
+work/
