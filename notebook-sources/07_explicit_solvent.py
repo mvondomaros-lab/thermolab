@@ -106,8 +106,8 @@ print(f"one water per ion:    ΔG = {autoprotolysis(1):.1f} kJ/mol, measured 99.
 #
 # ## How many water molecules?
 #
-# The next cell calculates $\Delta_\mathrm{r}G$ for 0 to 6 water molecules per ion; it took
-# half a minute on a laptop. The first new line applies your function to each
+# The next cell calculates $\Delta_\mathrm{r}G$ for 0 to 6 water molecules per ion; it takes
+# about a minute on the hub. The first new line applies your function to each
 # $n = 0, 1, \ldots, 6$ and collects the results in an array; `np.argmin` gives the position
 # of the smallest one. With how many water molecules per ion will $\Delta_\mathrm{r}G$ come
 # closest to the measured 99.8 kJ/mol?
