@@ -1,8 +1,7 @@
 """Notes below error messages in the notebooks, and a plain-text fallback for the hints.
 
 Each exercise has an id ``part.number`` that appears in its heading
-("Exercise 1.3 · Symmetry number") and in its ``# TODO`` lines. The notebooks
-show its hints and solution in collapsed dropdowns below the exercise cell.
+("Exercise 1.3: Symmetry number"). The notebooks show its hints and solution in collapsed dropdowns below the exercise cell.
 For viewers that do not render them, ``hint("1.3")``, ``hint("1.3", 2)`` and
 ``solution("1.3")`` print the same texts from ``data/exercises.json``, which
 ``tools/build_notebooks.py`` generates from the notebook sources.
@@ -43,7 +42,7 @@ def _unknown(key: str) -> str:
     same_part = [f"  {k}  {e['title']}" for k, e in entries.items() if k.split(".")[0] == part]
     lines = [
         f'There is no exercise "{key}". Exercise numbers are written in the exercise '
-        'headings, e.g. "Exercise 1.3 · Symmetry number", and in the # TODO lines. '
+        'headings, e.g. "Exercise 1.3: Symmetry number". '
         'Write the number in quotes: tl.hint("1.3").'
     ]
     if same_part:
@@ -70,7 +69,7 @@ def hint(exercise, number: int = 1) -> None:
         return
     label = "Hint" if len(hints) == 1 else f"Hint {number} of {len(hints)}"
     text = hints[number - 1].replace("`", "")  # markdown code marks
-    print(f"{label} for exercise {key} · {entry['title']}:\n{_wrap(text)}")
+    print(f"{label} for exercise {key}, {entry['title']}:\n{_wrap(text)}")
     if number < len(hints):
         print(f'\nNext hint: tl.hint("{key}", {number + 1})')
     else:
@@ -82,7 +81,7 @@ def solution(exercise) -> None:
     key, entry = _lookup(exercise)
     if entry is None:
         return
-    print(f"# Exercise {key} · {entry['title']}: one possible solution (the complete cell).")
+    print(f"# Exercise {key}, {entry['title']}: one possible solution (the complete cell).")
     print("# To skip the exercise, copy this code into the exercise cell and run it.\n")
     print(entry["solution"])
 
@@ -96,7 +95,7 @@ TODO_NOTE = (
     "exercise."
 )
 ELLIPSIS_NOTE = (
-    "A name used in this cell still holds ... (the three dots) from an unfinished exercise "
+    "A name used in this cell still holds ... (the three dots) from an unfinished line "
     "above. Finish that exercise, run its cell, then run this cell again."
 )
 DOTS_SYNTAX_NOTE = (
@@ -128,8 +127,12 @@ UNCALLED_NOTE = (
 )
 MODES_CALL_NOTE = (
     ".modes of a calculation result holds the displacements of the atoms in each mode and "
-    "is used with square brackets: nh3_saddle.modes[0]. The table of the modes belongs to "
-    "a thermochemistry: tl.thermochemistry(nh3_saddle).mode_table()."
+    "is used with square brackets: water_result.modes[0]. The table of the modes belongs to "
+    "a thermochemistry: tl.thermochemistry(water_result).mode_table()."
+)
+TABLE_FORMAT_NOTE = (
+    "The value printed here is a whole result or table, not one number. Select the "
+    "quantity in the line that computes it, for example .G for the free energy."
 )
 NO_FREQUENCIES_NOTE = (
     "A value here is None: the calculation result has no frequencies. tl.optimize and "
@@ -350,6 +353,10 @@ def _note(shell, etype, value, tb) -> str:
         word in message for word in ("'method'", "'function'", "builtin_function", "Dispatcher")
     ):
         return UNCALLED_NOTE
+    if re.search(
+        r"to (DataFrame|Series|BudgetTable|Thermochemistry|Reaction|Result)\.__format__", message
+    ):
+        return TABLE_FORMAT_NOTE
     if "numpy.ndarray.__format__" in message:
         return ARRAY_FORMAT_NOTE
     return ""

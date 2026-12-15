@@ -20,6 +20,7 @@ from .calc import (
 from .engines.base import EngineError, Result
 from .exercises import hint, install_todo_note, solution
 from .io import example, read
+from .estimates import estimate, estimates
 from .ensemble import Ensemble, conformational_entropy, ensemble_free_energy, populations
 from .molecule import Molecule, symmetry_number_of
 from .reaction import Reaction, decade, factor_in_K, standard_state_shift
@@ -66,6 +67,8 @@ __all__ = [
     "conformational_entropy",
     "constants",
     "dock",
+    "estimate",
+    "estimates",
     "example",
     "decade",
     "ensemble_free_energy",

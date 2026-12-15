@@ -6,7 +6,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from ._options import InvalidValue
+from ._options import InvalidInput, InvalidValue
 from .constants import K_B, R, ROOM_TEMPERATURE, STANDARD_CONCENTRATION, STANDARD_PRESSURE
 
 LN10 = math.log(10)
@@ -73,6 +73,13 @@ class Reaction:
     species: dict
     shifts: dict | None = None
 
+    def __post_init__(self):
+        self.coefficients  # noqa: B018 - reports wrong names and values where they are written
+
+    @property
+    def name(self) -> str:
+        return self.equation
+
     @property
     def coefficients(self) -> dict[str, float]:
         coefficients = parse_equation(self.equation)
@@ -84,6 +91,14 @@ class Reaction:
                 f"{', '.join(map(str, self.species))}. Write the names in the equation "
                 "exactly as in the dictionary."
             )
+        for name in coefficients:
+            value = self.species[name]
+            if not all(hasattr(value, attribute) for attribute in ("H", "S", "G")):
+                raise InvalidInput(
+                    f"tl.Reaction needs a thermochemistry for {name!r}, with H, S and G; it got "
+                    f"a value of type {type(value).__name__}. Pass tl.thermochemistry(...) of the "
+                    "calculation result."
+                )
         return coefficients
 
     @property
@@ -91,7 +106,8 @@ class Reaction:
         temperatures = {round(getattr(s, "T", ROOM_TEMPERATURE), 6) for s in self.species.values()}
         if len(temperatures) != 1:
             listed = ", ".join(
-                f"{name} {getattr(s, 'T', ROOM_TEMPERATURE):g} K" for name, s in self.species.items()
+                f"{name} {getattr(s, 'T', ROOM_TEMPERATURE):g} K"
+                for name, s in self.species.items()
             )
             raise InvalidValue(
                 f"All species of a reaction must be evaluated at the same temperature ({listed}). "

@@ -27,6 +27,19 @@ class ThermoWarning(UserWarning):
     """Something in the input limits how far the result can be trusted."""
 
 
+_formatwarning = warnings.formatwarning
+
+
+def _one_line(message, category, filename, lineno, line=None):
+    """ThermoLab warnings as one sentence, without the path and the line of code."""
+    if isinstance(category, type) and issubclass(category, ThermoWarning):
+        return f"Warning: {message}\n"
+    return _formatwarning(message, category, filename, lineno, line)
+
+
+warnings.formatwarning = _one_line
+
+
 @dataclass(frozen=True)
 class Thermochemistry:
     """Thermodynamic functions of N = N_A molecules of an ideal gas at T and p.
@@ -133,16 +146,21 @@ class Thermochemistry:
     def table(self, digits: int | None = 2):
         """Contributions to H, -TS and G in kJ/mol and to S in J/(mol K).
 
-        Values are rounded to ``digits`` decimals; ``digits=None`` keeps them unrounded.
+        The zero-point energy has a row of its own; the row of a motion holds only its
+        thermal energy. Values are rounded to ``digits`` decimals; ``digits=None`` keeps
+        them unrounded.
         """
         import pandas as pd
 
-        rows = {"electronic energy": (self.E_el, 0.0, 0.0)}
+        rows = {
+            "electronic energy": (self.E_el, 0.0, 0.0),
+            "zero-point energy": (self.ZPE, 0.0, 0.0),
+        }
         for c in self.contributions:
             row = ROW_NAMES.get(c.name, c.name)
             previous = rows.get(row, (0.0, 0.0, 0.0))
             rows[row] = (
-                previous[0] + c.U / KJ_PER_MOL,
+                previous[0] + (c.U - c.zpe) / KJ_PER_MOL,
                 previous[1] + c.S * N_A,
                 previous[2] - self.T * c.S / KJ_PER_MOL,
             )
@@ -278,6 +296,7 @@ def thermochemistry(
             f"{len(imaginary)} imaginary mode(s) ({listed} 1/cm) left out of the vibrational sum: "
             "the structure is not a minimum."
         )
+        warnings.warn(f"{label}: {notes[-1]}", ThermoWarning, skip_file_prefixes=(PACKAGE,))
     soft = nu[nu < cutoff]
     if len(soft) and vib == "harmonic":
         listed = ", ".join(f"{x:.0f}" for x in soft[:4]) + (", ..." if len(soft) > 4 else "")
@@ -285,8 +304,6 @@ def thermochemistry(
             f"{len(soft)} mode(s) below {cutoff:g} 1/cm ({listed}) treated as harmonic "
             "oscillators; their entropy is very sensitive to the wavenumber."
         )
-    for note in notes:
-        warnings.warn(f"{label}: {note}", ThermoWarning, skip_file_prefixes=(PACKAGE,))
 
     sigma = molecule.symmetry_number if sigma is None else sigma
     parts = [

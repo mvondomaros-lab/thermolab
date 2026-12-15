@@ -39,7 +39,7 @@ def run_one(path: Path) -> int:
     # After a widget cell, nbclient sometimes reads the reply of the kernel only
     # when its own time limit is reached, although the kernel answered at once
     # (seen in about a quarter of the runs). A short limit keeps that wait short.
-    client.timeout_func = lambda cell: 10 if "interact" in cell.source else CELL_LIMIT
+    client.timeout_func = lambda cell: 10 if "sliders(" in cell.source else CELL_LIMIT
     try:
         client.execute()
     except CellTimeoutError as error:

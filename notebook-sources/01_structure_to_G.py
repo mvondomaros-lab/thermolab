@@ -1,5 +1,5 @@
 # %% [markdown]
-# # Part 1 · From structure to $G$
+# # Part 1: From structure to $G$
 #
 # *If something breaks: Kernel → Restart Kernel and Run up to Selected Cell (see
 # "If something breaks" in [Part 0](00_start.ipynb)).*
@@ -10,28 +10,24 @@
 #
 # and see which number enters where. After this part you can
 #
-# - run the chain for any small molecule and read every line of the result,
+# - run the chain for any small molecule and read the result,
 # - reproduce each contribution to $S$ and $G$ from its formula,
-# - say what temperature, pressure, symmetry number and atomic masses change.
+# - say what temperature, pressure, symmetry and mass change.
 #
 # The model is the one from the lecture: an **ideal gas** of **rigid rotors** with
 # **harmonic** vibrations in their **electronic ground state**,
 #
 # $$q = q_\text{trans}\,q_\text{rot}\,q_\text{vib}\,q_\text{el},\qquad G = N\varepsilon_\text{el} - N k_\mathrm{B} T \ln\frac{q}{N}.$$
 #
-# The first cell loads what this part needs:
-#
-# - NumPy for numerical functions (`np.sqrt`, `np.log`), and `interact` for sliders;
-# - ThermoLab as `tl`; its modules `thermo` (the formulas of the contributions) and `viz` (pictures and 3D views);
-# - the constants $h$, $k_\mathrm{B}$, $N_\mathrm{A}$, $R$ and the atomic mass unit (table at the end of Part 0).
+# The first cell loads NumPy, ThermoLab with its module `viz` (pictures), and
+# constants (table at the end of Part 0).
 
 # %%
 import numpy as np
-from ipywidgets import interact
 
 import thermolab as tl
-from thermolab import thermo, viz
-from thermolab.constants import AMU, H, K_B, N_A, R
+from thermolab import viz
+from thermolab.constants import AMU, C_CM, H, K_B, N_A, R
 
 # %% [markdown]
 # ## A structure
@@ -65,7 +61,8 @@ print(f"guess:     r(OH) = {water_guess.distance(0, 1):.4f} Å, angle(HOH) = {wa
 print(f"optimised: r(OH) = {water_optimised.molecule.distance(0, 1):.4f} Å, angle(HOH) = {water_optimised.molecule.angle(1, 0, 2):.2f}°")
 
 # %% [markdown]
-# Measured: $r(\mathrm{OH}) = 0.958$ Å and $104.5°$. The energy is the electronic
+# Measured: $r(\mathrm{OH}) = 0.958$ Å and $104.5°$. The bond length is now right, the
+# angle a little too large: GFN2-xTB is fast, not exact. The energy is the electronic
 # energy $\varepsilon_\text{el}$ in Hartree ($1\,E_\mathrm{h} = 2625.5$ kJ/mol).
 
 # %% [markdown]
@@ -73,110 +70,109 @@ print(f"optimised: r(OH) = {water_optimised.molecule.distance(0, 1):.4f} Å, ang
 #
 # The second derivatives of the energy at the minimum (the Hessian) give the
 # normal modes and their wavenumbers $\tilde\nu$. A nonlinear molecule of $n$ atoms
-# has $3n - 6$ of them. `optfreq` performs the optimisation and this step together.
-# `water_result.frequencies` is an *array*: it holds several numbers, arithmetic acts
-# on each of them, and `[0]` selects the first one (counting starts at 0).
-# `np.round(values, 1)` rounds every number to one decimal for printing.
+# has $3n - 6$ of them, water has three. `optfreq` performs the optimisation and this
+# step together.
 
 # %%
 water_result = tl.optfreq(water_guess)
-print(water_result)
-print("wavenumbers / cm⁻¹:", np.round(water_result.frequencies, 1))
+print("wavenumbers / cm⁻¹:", np.round(water_result.frequencies))
 
 # %% [markdown]
-# Measured fundamentals of water: 1595, 3657 and 3756 cm⁻¹. The slider in the next
-# cell selects a mode and shows its motion. You do not need to understand the code
-# of this cell: it only draws the slider and the 3D view.
+# Measured: 1595, 3657 and 3756 cm⁻¹. `water_result.frequencies` is an *array*: it
+# holds several numbers. Arithmetic acts on each of them, and `[0]` selects the first
+# one (counting starts at 0). Move the slider to see the three motions. You do not need
+# to understand the code of this cell.
 
 # %%
-@interact(mode=(0, len(water_result.frequencies) - 1))
+@viz.sliders(mode=[0, 1, 2])
 def show_mode(mode=0):
-    print(f"{water_result.frequencies[mode]:.0f} cm⁻¹")
+    print(f"mode {mode}: {water_result.frequencies[mode]:.0f} cm⁻¹")
     viz.view(water_result, mode=mode)
 
 # %% [markdown]
-# Whether a mode is thermally excited is decided by its characteristic
-# temperature $\Theta_\text{vib} = h c \tilde\nu / k_\mathrm{B}$ compared with $T$.
+# ### Exercise: Zero-point energy
+#
+# Even at $T = 0$ every mode keeps the energy $\tfrac12 h c \tilde\nu$. The zero-point
+# energy of one mole of water is the sum over its modes,
+#
+# $$\text{ZPE} = N_\mathrm{A}\,\tfrac12\, h c \sum_a \tilde\nu_a .$$
+#
+# `np.sum(...)` adds the numbers of an array. `H` is $h$, and `C_CM` is $c$ in cm/s, so
+# that wavenumbers in cm⁻¹ can be used directly. Compute the zero-point energy in J/mol.
 
 # %%
-theta_vib = thermo.vibrational_temperature(water_result.frequencies)
-print("Θ_vib / K:", np.round(theta_vib))
+# HINT: The sum is `np.sum(water_result.frequencies)`.
+# HINT: The formula has four more factors: one half, $h$, $c$ and $N_\mathrm{A}$. Write `*` between all of them. If the cell prints 0.0, the last one is missing.
+zero_point_energy = 0.5 * H * C_CM * np.sum(water_result.frequencies) * N_A  # BLANK
+
+print(f"zero-point energy of water: {zero_point_energy / 1000:.1f} kJ/mol")
 
 # %% [markdown]
-# **Question.** Which of these modes contributes noticeably to the heat capacity at
-# 298 K? At which temperature does the bending mode reach half of its classical
-# value $k_\mathrm{B}$? The heat capacity of one harmonic mode is
-# $k_\mathrm{B}\,x^2 e^x/(e^x-1)^2$ with $x = \Theta_\text{vib}/T$. The next cell
-# evaluates this formula for the bend (the first mode); change `T_try` until the
-# result is 0.5.
+# That is nine times 5.7 kJ/mol, the energy that changes $K$ by a factor of 10. In a
+# reaction only the change of the zero-point energy counts; Part 2 shows how much remains.
+#
+# ## When does a vibration become active?
+#
+# At 298 K the vibrations of water store almost no thermal energy: their quanta are
+# much larger than $k_\mathrm{B}T$. The heat capacity shows when a mode wakes up. It
+# rises from 0 at low temperature to the classical value $k_\mathrm{B}$ at high
+# temperature:
+#
+# $$c = k_\mathrm{B}\,\frac{x^2 e^x}{(e^x-1)^2},\qquad x = \frac{\Theta_\text{vib}}{T},\qquad \Theta_\text{vib} = \frac{h c \tilde\nu}{k_\mathrm{B}} .$$
+#
+# **Find the temperature** at which the bending mode of water is half active: change
+# `T_try` and run the cell again until the result is 0.50 $k_\mathrm{B}$.
 
 # %%
 T_try = 300.0  # K: change this value and run the cell again
-x = theta_vib[0] / T_try
-heat_capacity_bend = x**2 * np.exp(x) / (np.exp(x) - 1) ** 2
-print(f"T = {T_try:.0f} K: x = {x:.2f}, heat capacity of the bend = {heat_capacity_bend:.2f} k_B")
+
+theta_bend = H * C_CM * water_result.frequencies[0] / K_B  # K
+x = theta_bend / T_try
+heat_capacity = x**2 * np.exp(x) / (np.exp(x) - 1) ** 2
+print(f"T = {T_try:.0f} K: heat capacity of the bend = {heat_capacity:.2f} k_B")
 
 # %% [markdown] answer
-# None of them. At 298 K, $x = \Theta_\text{vib}/T$ is about 7.5 for the bend and
-# about 18 for the stretches; the heat capacity of the bend is then
-# $0.03\,k_\mathrm{B}$, that of the stretches is negligible. Half of the classical
-# value is reached at $x \approx 2.98$, that is at $T \approx \Theta_\text{vib}/3$,
-# about 750 K for the bend. The slider section below shows the same onset in $-TS$.
+# At about 740 K. $\Theta_\text{vib}$ of the bend is about 2200 K: a mode is half active
+# at roughly a third of its $\Theta_\text{vib}$. At 298 K the bend contributes only
+# 0.03 $k_\mathrm{B}$, and the two stretches nothing.
 
 # %% [markdown]
 # ## Partition functions
 #
-# One call evaluates all four factors at $T = 298.15$ K and $p = 1$ bar. A name
-# alone on the last line of a cell shows that result. Results also carry functions:
-# `water_thermo.table()` returns the table of the contributions, rounded to two
-# decimals (`table(digits=1)` rounds to one).
+# One call evaluates all four factors at $T = 298.15$ K and $p = 1$ bar.
+# `water_thermo.table()` shows the contributions to $H$, $S$ and $G$.
 
 # %%
 water_thermo = tl.thermochemistry(water_result)
-water_thermo
-
-# %%
-water_table = water_thermo.table()
-water_table
+water_thermo.table()
 
 # %% [markdown]
-# Read the table row by row.
+# Find your zero-point energy in the table. The other rows:
 #
-# - **electronic energy**: $N\varepsilon_\text{el}$, by far the largest number, and the only one that needs quantum chemistry.
-# - **translation, rotation, vibration**: mean energy (in the column $H$), entropy, and their combination in $G$. The vibrational energy contains the zero-point energy, counted once.
-# - **electronic degeneracy**: $q_\text{el} = g$, the degeneracy of the electronic ground state. For water $g = 1$, so all entries are zero; a radical with $g = 2$ gains $N k_\mathrm{B}\ln 2$ in $S$.
-# - **pV**: $pV = N k_\mathrm{B} T$ belongs to the gas as a whole and turns $U$ into $H$.
+# - **electronic energy**: $N\varepsilon_\text{el}$, the only row that needs quantum chemistry directly.
+# - **translation, rotation, vibration**: thermal energy (column $H$), entropy, and both combined in $G$.
+# - **electronic degeneracy**: zero for water; a radical with $g = 2$ gains $N k_\mathrm{B}\ln 2$ in $S$.
+# - **pV**: $pV = N k_\mathrm{B} T$ turns $U$ into $H$.
 #
-# **Question.** The electronic energy is about $-13\,000$ kJ/mol. Why is it so large
-# in magnitude, and why does that not matter for reaction free energies?
+# **Question.** The electronic energy is about $-13\,000$ kJ/mol. Why does such a large
+# number do no harm when you compute a reaction?
 
 # %% [markdown] answer
-# $\varepsilon_\text{el}$ is measured from separated nuclei and electrons: it
-# contains the binding of all electrons to the nuclei. (GFN2-xTB treats only the
-# valence electrons with its own parametrised reference, so its value differs from
-# that of other methods.) Reactions conserve the atoms, so these large atomic
-# contributions cancel in a reaction energy, as long as all species are computed
-# with the same method. What remains are differences of tens to hundreds of kJ/mol.
+# It is measured from separated atomic cores and valence electrons, so it contains the
+# binding of all valence electrons. A reaction conserves the atoms, and most of this energy is the
+# same on both sides. Differences of tens to hundreds of kJ/mol remain, provided that all
+# molecules are computed with the same method.
 
 # %% [markdown]
-# The picture shows the same numbers without the electronic energy:
-
-# %%
-viz.contributions(water_thermo, quantity="G");
-
-# %% [markdown]
-# ### Exercise · Translation
+# ### Exercise: Translation
 #
 # Reproduce the translational entropy from
 #
 # $$\Lambda = \frac{h}{\sqrt{2\pi m k_\mathrm{B} T}},\qquad \frac{q_\text{trans}}{N} = \frac{k_\mathrm{B}T}{p\,\Lambda^3},\qquad S_\text{trans} = N k_\mathrm{B}\left(\ln\frac{q_\text{trans}}{N} + \frac{5}{2}\right).$$
 #
-# The first formula is written out as an example; write the other two. In Python,
-# `H` is $h$ (`.H` after a result is the enthalpy), `K_B` is $k_\mathrm{B}$, and `R`
-# is $N_\mathrm{A}k_\mathrm{B}$, which gives the entropy per mole; `np.log` is the
-# natural logarithm and `**3` the third power. The last line compares with
-# `water_thermo["translation"].S`, the translational entropy of one molecule in J/K;
-# times `N_A` it is the value per mole.
+# The first formula is written out as an example; write the other two. `R` is
+# $N_\mathrm{A}k_\mathrm{B}$, which gives the entropy per mole. Compare your result with
+# the row *translation* of the table.
 
 # %%
 T = 298.15  # K
@@ -192,24 +188,21 @@ S_trans = R * (np.log(q_per_N) + 2.5)  # BLANK
 print(f"Λ = {wavelength * 1e12:.2f} pm")
 print(f"q_trans/N = {q_per_N:.3e}")
 print(f"S_trans = {S_trans:.2f} J/(mol K)")
-print(f"ThermoLab: S_trans = {water_thermo['translation'].S * N_A:.2f} J/(mol K)")  # per molecule × N_A
 
 # %% [markdown]
-# ### Exercise · Rotation
+# ### Exercise: Rotation
 #
 # For a nonlinear rigid rotor with principal moments of inertia $I_a$
 #
 # $$q_\text{rot} = \frac{\sqrt{\pi}}{\sigma}\prod_{a=1}^{3}\sqrt{\frac{8\pi^2 I_a k_\mathrm{B}T}{h^2}},\qquad S_\text{rot} = N k_\mathrm{B}\left(\ln q_\text{rot} + \frac{3}{2}\right).$$
 #
 # `moments` is an array with the three $I_a$. The line for `factors` computes the
-# three square roots at once, one per $I_a$; `np.prod(factors)` multiplies them.
-# Write the lines for $q_\text{rot}$ and $S_\text{rot}$.
+# three square roots at once; `np.prod(factors)` multiplies them. Write the lines for
+# $q_\text{rot}$ and $S_\text{rot}$, and compare with the row *rotation*.
 
 # %%
 moments = water_thermo.molecule.moments_of_inertia()  # kg m²
 sigma = water_thermo.molecule.symmetry_number
-print("point group:", water_thermo.molecule.point_group(), " σ =", sigma)
-print("Θ_rot / K:", np.round(thermo.rotational_temperatures(moments), 1))
 
 factors = np.sqrt(8 * np.pi**2 * moments * K_B * T / H**2)
 # HINT: `q_rot` is the square root of $\pi$, divided by $\sigma$, times the product of the three factors.
@@ -219,278 +212,217 @@ S_rot = R * (np.log(q_rot) + 1.5)  # BLANK
 
 print(f"q_rot = {q_rot:.1f}")
 print(f"S_rot = {S_rot:.2f} J/(mol K)")
-print(f"ThermoLab: S_rot = {water_thermo['rotation'].S * N_A:.2f} J/(mol K)")
 
 # %% [markdown]
-# **Question.** $\Theta_\text{rot}$ of water is a few tens of kelvin. Why is the
-# classical formula for $q_\text{rot}$ justified at room temperature, and for which
-# molecule from the lecture would you hesitate?
-
-# %% [markdown] answer
-# The classical formula replaces the sum over rotational levels by an integral. This
-# holds for $T \gg \Theta_\text{rot}$, when many levels are populated: at 298 K,
-# $T/\Theta_\text{rot}$ is between about 7 and 22 for water. For H₂,
-# $\Theta_\text{rot} \approx 85$ K; at low temperature only a few levels are
-# populated and the sum has to be evaluated term by term (see *Going further*).
-
-# %% [markdown]
-# ### Compare with the tabulated value
+# You have now rebuilt almost the whole entropy of water by hand: translation and
+# rotation, from nothing but the mass and the geometry.
 #
-# The tabulated standard entropy of water vapour at 298.15 K and 1 bar is
-# $188.8\ \mathrm{J\,mol^{-1}\,K^{-1}}$.
-
-# %%
-print(f"S = {water_thermo.S:.1f} J/(mol K)  (tabulated 188.8)")
-
-# %% [markdown]
-# Model and tabulated value agree within 0.2 J/(mol K). Translation and rotation
-# carry almost all of the entropy, and they need only the mass and the geometry.
-#
-# **Question.** A calorimetric measurement integrates $C_p/T$ from near 0 K upwards
-# and adds the entropies of melting and evaporation. For water vapour it gives about
-# 185.4 J/(mol K), 3.4 J/(mol K) less than the tabulated value. Where does the
-# difference come from?
-
-# %% [markdown] answer
-# The calorimetric value sets $S = 0$ for ice at $T \to 0$, as the third law does for
-# a perfectly ordered crystal. In ice the hydrogen atoms are disordered: each oxygen
-# atom has two near and two far hydrogen atoms, and Pauling counted about $(3/2)^N$
-# such arrangements for $N$ molecules, a residual entropy of
-# $N k_\mathrm{B}\ln(3/2) = 3.37$ J/(mol K) that the calorimetric integral misses.
-
-# %% [markdown]
 # ## Temperature and pressure
 #
-# The sliders set $T$ and $\log_{10}(p/\mathrm{Pa})$. The bars show the
-# contributions to $-TS$; the title gives $G - N\varepsilon_\text{el}$ and the
-# vibrational contribution to $-TS$. You do not need to understand the code of
-# this cell: it only draws the sliders and the picture.
+# The sliders set $T$ and $p$. The pale bars change; the dark bars stay at 300 K and
+# 1 bar for comparison. Before you move the pressure: which bar will respond?
 
 # %%
-@interact(T=(100.0, 2000.0, 50.0), log10_p=(3.0, 7.0, 0.5))
-def explore(T=300.0, log10_p=5.0):
-    state = tl.thermochemistry(water_result, T=T, p=10**log10_p)
-    minus_TS_vib = -T * state["vibration"].S * N_A / 1000
-    ax = viz.contributions(state, quantity="-TS")
-    ax.set_ylim(-520, 20)
-    ax.set_title(
-        f"T = {T:.0f} K, p = {10**log10_p / 1e5:g} bar:  G − Nε_el = {state.G_thermal:.2f} kJ/mol,"
-        f"  −TS(vibration) = {minus_TS_vib:.2f} kJ/mol"
-    )
+at_300K = tl.thermochemistry(water_result, T=300.0)
+
+
+@viz.sliders(T=(100.0, 2000.0, 50.0), p_bar=[0.01, 0.1, 1, 10, 100])
+def explore(T=300.0, p_bar=1):
+    state = tl.thermochemistry(water_result, T=T, p=p_bar * 1e5)
+    ax = viz.contributions(at_300K, state, labels=["300 K, 1 bar", "sliders"], quantity="S")
+    ax.set_ylim(0, 230)
+    ax.set_title(f"T = {T:.0f} K, p = {p_bar:g} bar:  G − Nε_el = {state.G_thermal:.1f} kJ/mol")
 
 # %% [markdown]
-# **Questions.**
-#
-# 1. Only one contribution depends on pressure. Which one, and why?
-# 2. By how much does $G$ change per decade of pressure at 300 K (read $G - N\varepsilon_\text{el}$ in the title at 0.1, 1 and 10 bar)? Compare with 5.7 kJ/mol, the change that shifts $K$ by a factor of 10.
-# 3. From which temperature on is the vibrational contribution to $-TS$ larger in magnitude than 1 kJ/mol?
-# 4. Why is this temperature the same for every pressure?
+# **Question.** Why does the pressure change only one of the bars?
 
 # %% [markdown] answer
-# 1. Translation: $q_\text{trans} \propto V = N k_\mathrm{B}T/p$. Rotation and
-#    vibration are internal motions and do not depend on the volume.
-# 2. $G - N\varepsilon_\text{el}$ is 0.43, 6.17 and 11.91 kJ/mol: $N k_\mathrm{B} T \ln 10 = 5.74$ kJ/mol per
-#    decade. For a reaction that changes the number of molecules by one, a decade of
-#    pressure is a decade of $K$.
-# 3. At about 700 K ($-1.1$ kJ/mol; $-0.6$ at 600 K, $-3.8$ at 1000 K), when $T$
-#    reaches about a third of $\Theta_\text{vib}$ of the bend.
-# 4. $q_\text{vib}$ depends only on $T$ and $\Theta_\text{vib}$, not on the volume;
-#    pressure changes only the translational bar.
+# Pressure sets the volume per molecule, $V/N = k_\mathrm{B}T/p$, and only the translation
+# depends on the volume. Rotation and vibration are motions within the molecule.
+
+# %% [markdown]
+# **Question.** Set $T$ to 300 K and read $G - N\varepsilon_\text{el}$ at 1 and at 10 bar.
+# You have met the difference before. Where?
+
+# %% [markdown] answer
+# 5.7 kJ/mol, or $N k_\mathrm{B}T\ln 10$: the change of $G$ that changes an equilibrium
+# constant by a factor of 10 (Part 0). Compressing a gas by a factor of 10 changes its $G$ by
+# the same amount.
 
 # %% [markdown]
 # ## Symmetry, shape and mass
 #
-# ### Exercise · Symmetry number
+# ### An estimate first
 #
-# Benzene has $\sigma = 12$. An optimisation that ends slightly off the symmetric
-# structure can make a program assign a lower point group and hence a smaller
-# $\sigma$. The next cell computes benzene and prints its point group and $\sigma$.
+# From here on you can collect points: write down an estimate before you see the
+# result. An estimate within 10 % gives 3 points, within 20 % two, within 40 % one. The
+# first estimate counts.
+#
+# The entropy of water is 189 J/(mol K). Benzene has a mass of 78 u, much larger
+# moments of inertia and $\sigma = 12$. The larger mass alone adds
+# $\tfrac32 N k_\mathrm{B}\ln(78/18) = 18$ J/(mol K). Estimate the entropy of benzene:
+# replace `None` by a number.
 
 # %%
+my_estimate = None  # J/(mol K)
+
 benzene = tl.Molecule.from_smiles("c1ccccc1", name="benzene")
 benzene_result = tl.optfreq(benzene)
-print("point group:", benzene_result.molecule.point_group(), " σ =", benzene_result.molecule.symmetry_number)
+benzene_thermo = tl.thermochemistry(benzene_result)
+tl.estimate("entropy of benzene", my_estimate, benzene_thermo.S, "J/(mol K)")
 
 # %% [markdown]
-# Evaluate the thermochemistry once more with $\sigma = 1$, using the option `sigma`
-# of `tl.thermochemistry`, and compute how $H$, $S$ and $G$ change ("$\sigma = 1$"
-# minus "correct $\sigma$"). The first difference is written out. Compare $\Delta G$
-# with $-N k_\mathrm{B} T \ln 12$.
+# ### Exercise: A wrong symmetry number
 #
-# An option is written as `name=value` in the parentheses, after the input and
-# separated from it by a comma. A question mark after a function shows its
-# description and all its options: add an empty cell with the button `+` in the
-# toolbar and run `tl.thermochemistry?` in it.
+# ThermoLab finds $\sigma = 12$ from the shape of the molecule. If the geometry is slightly
+# distorted, a program may miss the symmetry and use $\sigma = 1$. How large is the error in
+# $G$? Run `tl.thermochemistry` again with the option `sigma=1`. An option is written
+# after the input, separated by a comma: `tl.thermochemistry(water_result, T=500)`.
 
 # %%
-benzene_thermo = tl.thermochemistry(benzene_result)  # σ from the point group
-# HINT: The help of `tl.thermochemistry` shows the option `T=500` as an example; `sigma` is written in the same way, after `benzene_result`.
-# HINT: The differences follow the pattern of `dH_sigma`, with `.S` and `.G` instead of `.H`.
-benzene_sigma1 = tl.thermochemistry(benzene_result, sigma=1)  # BLANK
-dH_sigma = benzene_sigma1.H - benzene_thermo.H
-dS_sigma = benzene_sigma1.S - benzene_thermo.S  # BLANK
-dG_sigma = benzene_sigma1.G - benzene_thermo.G  # BLANK
-minus_NkT_ln12 = -N_A * K_B * 298.15 * np.log(12) / 1000  # kJ/mol
+# HINT: The input is `benzene_result`; the option `sigma=1` takes the place of `T=500` in the example.
+# HINT: Every result has its free energy in `.G`. Subtract: wrong minus correct.
+benzene_wrong = tl.thermochemistry(benzene_result, sigma=1)  # BLANK
+dG_sigma = benzene_wrong.G - benzene_thermo.G  # BLANK
 
-print(f"ΔH = {dH_sigma:.2f} kJ/mol")
-print(f"ΔS = {dS_sigma:.2f} J/(mol K)")
-print(f"ΔG = {dG_sigma:.2f} kJ/mol")
-print(f"−N k_B T ln 12 = {minus_NkT_ln12:.2f} kJ/mol")
+print(f"error in G: {dG_sigma:.2f} kJ/mol")
 
 # %% [markdown]
-# $\sigma$ enters only $q_\text{rot}$: $H$ stays, $S$ grows by $N k_\mathrm{B}\ln 12$
-# and $G$ falls by $N k_\mathrm{B} T\ln 12$.
+# This is $-N k_\mathrm{B}T\ln 12$, as in Part 0: one wrong integer, and $K$ is off by a
+# factor of 12.
 #
-# The **error budget** collects the effect of each assumption you examine on $G$. It
-# starts with this line and grows with every part. Each entry reads "X instead of Y"
-# and gives $G(X) - G(Y)$: the change of $G$, or of a reaction's $\Delta G$, caused
-# by the approximation X. The factor in $K$ is the factor by which this change raises
-# or lowers an equilibrium constant.
+# The workshop collects such effects in an **error budget**. Each entry reads "X instead
+# of Y" and gives the change of $G$ caused by the approximation X. This is the
+# first one; every part adds a few more.
 
 # %%
-tl.budget.add("symmetry number: σ = 1 instead of 12", dG_sigma, "benzene", "exact: −N k_B T ln σ", part=1)
-tl.budget.table()
+tl.budget.add("symmetry number: σ = 1 instead of 12", dG_sigma, "benzene", part=1)
+tl.budget.plot();
 
 # %% [markdown]
-# ### Exercise · A linear molecule
+# ### Exercise: The largest entropy
 #
-# Compute CO₂ in the same three steps as water: molecule, `tl.optfreq`,
-# `tl.thermochemistry`. Its SMILES is `"O=C=O"` (two double bonds). The 3D view at the
-# end of the cell lets you check the structure: a wrong SMILES gives a different
-# molecule.
+# Take a carbon atom and attach four halogen atoms, any mixture of F, Cl, Br and I. Which
+# molecule has the largest entropy?
+#
+# The heaviest one is CI₄, SMILES `C(I)(I)(I)I`: the atoms in parentheses are attached
+# to the carbon atom, and the last one needs no parentheses. Its entropy is the
+# score to beat. Change the SMILES and run the cell again, as often as you like. Cl and Br are
+# written with a capital and a small letter.
 
 # %%
-# HINT: Follow the cells for water at the top of this notebook: `tl.Molecule.from_smiles`, then `tl.optfreq`, then `tl.thermochemistry`, each applied to the result of the previous line.
-# HINT: Give the molecule a name with `name="CO2"`, as for water. The second line works on `co2`, the third on `co2_result`.
+# HINT: Heavy atoms raise the translational and the rotational entropy. What lowers the entropy of CI₄?
+# HINT: CI₄ is a regular tetrahedron, as methane, with $\sigma = 12$. Find a molecule that is almost as heavy but less symmetric.
+my_smiles = "C(Br)(I)(I)I"  # BLANK
+
+my_thermo = tl.thermochemistry(tl.optfreq(tl.Molecule.from_smiles(my_smiles)))
+ci4_thermo = tl.thermochemistry(tl.optfreq(tl.Molecule.from_smiles("C(I)(I)(I)I")))
+print(f"CI4:           S = {ci4_thermo.S:.1f} J/(mol K), σ = {ci4_thermo.molecule.symmetry_number}")
+print(f"your molecule: S = {my_thermo.S:.1f} J/(mol K), σ = {my_thermo.molecule.symmetry_number}")
+
+# %% [markdown] answer: Which molecules beat CI₄, and why?
+# CBrI₃ with 400 J/(mol K); CBr₂I₂ is ahead of CI₄ by 1 J/(mol K). Replacing one iodine atom by bromine
+# makes the molecule lighter, which costs about 7 J/(mol K). But it also lowers $\sigma$ from 12 to
+# 3, which gains $N k_\mathrm{B}\ln 4 = 11.5$ J/(mol K).
+# With chlorine in place of bromine the loss of mass is too large.
+
+# %% [markdown]
+# ### Exercise: A linear molecule
+#
+# Compute CO₂ in three steps: molecule, `tl.optfreq`, `tl.thermochemistry`. Its
+# SMILES is `"O=C=O"`; `=` is a double bond.
+
+# %%
+# HINT: Follow the cells for benzene: `tl.Molecule.from_smiles`, then `tl.optfreq`, then `tl.thermochemistry`, each applied to the result of the previous line.
+# HINT: Give the molecule a name with `name="CO2"`. The second line works on `co2`, the third on `co2_result`.
 co2 = tl.Molecule.from_smiles("O=C=O", name="CO2")  # BLANK
 co2_result = tl.optfreq(co2)  # BLANK
 co2_thermo = tl.thermochemistry(co2_result)  # BLANK
 
-print("shape:", co2_result.molecule.shape, " point group:", co2_result.molecule.point_group())
-print("wavenumbers / cm⁻¹:", np.round(co2_result.frequencies, 1))
+print("wavenumbers / cm⁻¹:", np.round(co2_result.frequencies))
 viz.view(co2_result)
 
 # %% [markdown]
-# The tables of CO₂ and water:
-
-# %%
-co2_table = co2_thermo.table()
-co2_table
-
-# %%
-water_table
-
-# %% [markdown]
-# **Questions.** How many vibrational modes does CO₂ have, and which of them have the
-# same wavenumber? Compare the rows *rotation* of the two tables: why is $H$ smaller
-# for CO₂?
+# **Question.** Water has three atoms and three vibrations. Why does CO₂, also with three
+# atoms, have four?
 
 # %% [markdown] answer
-# A linear molecule has $3n - 5 = 4$ modes; the bend appears twice with the same
-# wavenumber (a degenerate pair). A linear molecule has two rotational degrees of
-# freedom instead of three, so the rotational energy is $N k_\mathrm{B}T$
-# (2.48 kJ/mol) instead of $\tfrac32 N k_\mathrm{B}T$ (3.72 kJ/mol). The soft bend
-# (about 600 cm⁻¹) already carries a few J/(mol K) of vibrational entropy; the
-# stiffer modes of water carry almost none.
+# Three atoms can move in $3 \times 3 = 9$ ways. Three are translations. A linear
+# molecule has only two rotations, because turning it about its own axis changes nothing. Four
+# vibrations remain. The bend counts twice, in two perpendicular planes, with the same
+# wavenumber.
 
 # %% [markdown]
-# ### Exercise · Isotopes
+# ### Exercise: Heavy water
 #
-# Replace both hydrogen atoms of water by deuterium (mass 2.0141 u). The potential
-# energy surface, and with it the Hessian, stays the same; only the masses change.
-# The next cell computes the wavenumbers of D₂O at the geometry of water.
-# `with_masses` takes the atom numbers (counted from 0) with their new masses in
-# curly braces, `{1: 2.014102, 2: 2.014102}`, and gives the copy a new name.
+# In D₂O both hydrogen atoms are replaced by deuterium (mass 2.0141 u). The electrons do
+# not notice: the potential energy surface stays the same, and only the masses change.
+#
+# `with_masses({"H": 2.0141})` returns a copy of the molecule in which every H atom has the
+# new mass. The curly braces pair an element symbol with its mass. Compute the
+# thermochemistry of D₂O from its frequencies, and the difference of the zero-point
+# energies, D₂O minus H₂O; every thermochemistry has its zero-point energy in `.ZPE`.
 
 # %%
-d2o_molecule = water_result.molecule.with_masses({1: 2.014102, 2: 2.014102}, name="D2O")  # atoms 1 and 2 are H
-d2o_result = tl.frequencies(d2o_molecule)  # same geometry, new masses
-print("wavenumbers / cm⁻¹:", np.round(d2o_result.frequencies, 1))
-
-# %% [markdown]
-# Compute the thermochemistry of D₂O and its difference from water. Two results can
-# be subtracted: `d2o_thermo - water_thermo` is a table in which each number of the
-# water table is subtracted from the corresponding number of the D₂O table. The
-# difference shows which contributions change.
-
-# %%
-# HINT: The first line follows `water_thermo` above, applied to `d2o_result`.
-# HINT: The second line is the subtraction from the text, written with the two thermochemistry results.
+# HINT: The first line follows `water_thermo`, applied to `d2o_result`.
+# HINT: The second line is the difference of `d2o_thermo.ZPE` and the same value of water.
+d2o = water_result.molecule.with_masses({"H": 2.0141}, name="D2O")
+d2o_result = tl.frequencies(d2o)  # same geometry, new masses
 d2o_thermo = tl.thermochemistry(d2o_result)  # BLANK
-isotope_difference = d2o_thermo - water_thermo  # BLANK
+dZPE = d2o_thermo.ZPE - water_thermo.ZPE  # BLANK
 
-print(f"zero-point energy: H₂O {water_thermo.ZPE:.1f} kJ/mol, D₂O {d2o_thermo.ZPE:.1f} kJ/mol")
-isotope_difference
+print("H2O, wavenumbers / cm⁻¹:", np.round(water_result.frequencies))
+print("D2O, wavenumbers / cm⁻¹:", np.round(d2o_result.frequencies))
+print(f"zero-point energy: {dZPE:.1f} kJ/mol")
+print(f"entropy:           {d2o_thermo.S - water_thermo.S:.1f} J/(mol K)")
 
 # %% [markdown]
-# **Question.** Which contributions change, and in which direction?
+# **Question.** C–H bonds often break several times faster than C–D bonds. Which of your
+# numbers points to the reason?
 
 # %% [markdown] answer
-# All three motions respond. The larger mass shortens $\Lambda$ and raises
-# $S_\text{trans}$; the larger moments of inertia raise $q_\text{rot}$ and
-# $S_\text{rot}$. The wavenumbers fall ($\tilde\nu \propto 1/\sqrt{\mu}$), which
-# lowers the zero-point energy by about 14 kJ/mol. The zero-point energy dominates
-# the change of $G$: this is the origin of equilibrium isotope effects.
-
-# %% [markdown]
-# ### Exercise · Your molecule (optional)
-#
-# Pick a small molecule from the box *SMILES* at the end of Part 0, run the chain,
-# and compare the entropy with the tabulated value. Tabulated standard entropies in
-# J/(mol K): C₂H₄ (`C=C`) 219.3, HCN (`C#N`) 201.8. Change the first two lines for
-# another molecule.
-
-# %%
-my_smiles = "C=C"  # ethene
-my_tabulated = 219.3  # J/(mol K)
-
-# HINT: The same three steps as for CO₂, with `my_smiles` in place of the SMILES string.
-my_molecule = tl.Molecule.from_smiles(my_smiles)  # BLANK
-my_result = tl.optfreq(my_molecule)  # BLANK
-my_thermo = tl.thermochemistry(my_result)  # BLANK
-
-print("point group:", my_result.molecule.point_group(), " σ =", my_result.molecule.symmetry_number)
-print(f"S = {my_thermo.S:.1f} J/(mol K), tabulated {my_tabulated} J/(mol K)")
+# The zero-point energy. The heavier atom vibrates with a smaller wavenumber
+# and lies deeper in the same potential. A bond to
+# deuterium therefore needs more energy to break. The entropy changes as well, but its
+# effect on $G$ ($T\Delta S \approx 3$ kJ/mol for water) is much smaller.
 
 # %% [markdown]
 # ## What to take away
 #
 # - The chain structure → optimisation → frequencies → partition functions is the
-#   same for every molecule and every program.
-# - Translation and rotation need only mass, geometry and $\sigma$; they dominate
-#   the entropy of small rigid molecules and are reproduced to within about
-#   1 J/(mol K).
-# - Vibrations enter $G$ mainly through the zero-point energy as long as all modes
-#   are stiff ($\Theta_\text{vib} \gg T$).
-# - A wrong symmetry number changes $G$ by $N k_\mathrm{B}T\ln\sigma$, about 6 kJ/mol for benzene.
+#   same for every molecule.
+# - Translation and rotation dominate the entropy of small molecules. They need only
+#   mass, geometry and $\sigma$.
+# - The zero-point energy is large and depends on the masses; at room temperature stiff
+#   vibrations contribute little else.
 #
-# **Question.** The entropies above agree with tabulated values although the method is
-# cheap. Which of the quantities in the table would you trust least for comparing
-# two different molecules, and why?
+# **Question.** The entropies agree with tabulated values although the method is fast and
+# approximate. Which number in the table of water would you trust least?
 
 # %% [markdown] answer
-# The electronic energy. $S$ and the thermal contributions need only masses,
-# geometry and wavenumbers, which GFN2-xTB gives well enough. The difference of
-# $\varepsilon_\text{el}$ between molecules is a reaction energy, and there a
-# semiempirical method can err by tens of kJ/mol. Part 2 compares it with density
-# functional and coupled-cluster theory.
+# The electronic energy. The other rows need only masses, geometry and wavenumbers,
+# which GFN2-xTB gives well enough. In Part 2 the electronic energy causes an
+# error of more than 200 kJ/mol.
 
 # %% [markdown]
 # ## Going further (open)
 #
 # For those who are done early. No prescribed path; pick what interests you.
 #
-# - **When does the classical rotor fail?** For H₂, $\Theta_\text{rot} \approx 85$ K. Compare the classical $q_\text{rot} = T/(\sigma\Theta_\text{rot})$ with the direct sum $\sum_J (2J+1)\,e^{-J(J+1)\Theta_\text{rot}/T}$ (divided by $\sigma$) between 20 and 500 K. From which temperature on do they agree within 1 %? What does that mean for the entropy of H₂ at 77 K?
+# - **Your molecule.** Compare the entropy of other molecules with tabulated values in J/(mol K): C₂H₄ (`C=C`) 219.3, HCN (`C#N`) 201.8, or any molecule whose value you can find.
+# - **When does the classical rotor fail?** For H₂, $\Theta_\text{rot} \approx 85$ K. Compare the classical $q_\text{rot} = T/(\sigma\Theta_\text{rot})$ with the direct sum $\sum_J (2J+1)\,e^{-J(J+1)\Theta_\text{rot}/T}$ (divided by $\sigma$) between 20 and 500 K. From which temperature on do they agree within 10 %? What does that mean for the entropy of H₂ at 77 K?
 # - **A heat capacity curve.** Compute $C_p$ of water vapour from 100 to 3000 K (`tl.thermochemistry(water_result, T=...).Cp`) and identify the plateaus and steps. Measured at 298 K: 33.6 J/(mol K). Where does the model have to fail at high temperature, and why?
 # - **Entropy and size.** For a homologous series of your choice (alkanes `C`, `CC`, `CCC`, …; or the halomethanes), plot $S$ against the number of atoms and separate the contributions. Which contribution grows fastest? Why are your values for the longer chains too low?
-# - **Isotope fractionation.** Compute $K$ of $\mathrm{H_2O + HD \rightleftharpoons HDO + H_2}$ at 300 K. Which contribution decides the direction, and where does the symmetry number enter?
+# - **Isotope fractionation.** Compute $K$ of $\mathrm{H_2O + HD \rightleftharpoons HDO + H_2}$ at 300 K. Which contribution decides the direction, and where does the symmetry number enter? An atom number in place of the symbol changes a single atom: `with_masses({1: 2.0141})`.
 
 # %% [markdown] answer: Notes on these questions
-# Rotor: agreement within 1 % needs $T$ of several $\Theta_\text{rot}$; at 77 K the
+# Rotor: agreement within 10 % needs about 270 K, more than three times
+# $\Theta_\text{rot}$; at 77 K the
 # classical formula is poor for H₂ (and nuclear spin statistics, ortho and para
 # hydrogen, matter in addition). Heat capacity: translation and rotation give
 # $4\,N k_\mathrm{B}$ at 298 K (33.3 J/(mol K)); the bend adds the small rest, the
 # stretches switch on above 1000 K; the harmonic model ignores anharmonicity and
 # dissociation. Series: vibrations grow fastest; flexible chains have several
 # conformers and soft torsions (Parts 4 and 5). Isotopes: the zero-point energy
-# decides; $\sigma$ changes from 2 to 1 for both HDO and HD.
+# decides; $\sigma$ changes from 2 to 1 for HDO and back from 1 to 2 for H₂, so its effect
+# cancels.

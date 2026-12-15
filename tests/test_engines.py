@@ -105,7 +105,9 @@ def test_docking_seed_selects_other_placements():
         cached = tl.dock(acid, acid, number=1, seed=seed)
         direct = searcher.dock(acid.molecule, acid.molecule, number=1, seed=seed)[0]
         assert cached.energy == pytest.approx(direct.energy, abs=1e-8)
-    assert tl.dock(acid, acid, number=1, seed=3).energy == pytest.approx(cached.energy)  # from the cache
+    assert tl.dock(acid, acid, number=1, seed=3).energy == pytest.approx(
+        cached.energy
+    )  # from the cache
 
 
 def test_scan_starting_at_180_degrees_moves():

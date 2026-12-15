@@ -254,7 +254,9 @@ def _turn_atom(coords, dihedral, degrees: float) -> np.ndarray:
     axis /= np.linalg.norm(axis)
     v = coords[i] - coords[j]
     t = math.radians(degrees)
-    turned = v * math.cos(t) + np.cross(axis, v) * math.sin(t) + axis * (axis @ v) * (1 - math.cos(t))
+    turned = (
+        v * math.cos(t) + np.cross(axis, v) * math.sin(t) + axis * (axis @ v) * (1 - math.cos(t))
+    )
     coords[i] = coords[j] + turned
     return coords
 

@@ -24,9 +24,7 @@ LARGEST_INERTIA = 1e-40  # kg m^2
 def _check(function: str, barrier=None, inertia=None) -> None:
     """Refuse a barrier or a moment of inertia in the wrong unit."""
     if barrier is not None and not 0 <= barrier < LARGEST_BARRIER:
-        reason = (
-            "a negative barrier has no meaning" if barrier < 0 else "this looks like kJ/mol"
-        )
+        reason = "a negative barrier has no meaning" if barrier < 0 else "this looks like kJ/mol"
         raise InvalidValue(
             f"thermo.{function} takes the barrier V0 in J per molecule (10 kJ/mol are "
             f"1.66e-20 J); got {barrier:g}: {reason}. Convert a barrier in kJ/mol "

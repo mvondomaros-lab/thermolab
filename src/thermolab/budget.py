@@ -130,6 +130,41 @@ def table(T: float = 298.15, digits: int | None = 2):
     return _table_class()(frame)
 
 
+def plot(T: float = 298.15, ax=None):
+    """Bars of all entries on a logarithmic scale; dashed line: a factor of 10 in K."""
+    import matplotlib.pyplot as plt
+
+    from .reaction import decade
+
+    frame = table(T, digits=None)
+    effects = frame["effect on G / kJ/mol"].abs()
+    effects = effects[effects >= 0.005].iloc[::-1]
+    if ax is None:
+        _, ax = plt.subplots(figsize=(8, 1.1 + 0.34 * max(len(effects), 1)), layout="constrained")
+    ax.spines[["top", "right"]].set_visible(False)
+    larger = effects >= decade(T)
+    ax.barh(range(len(effects)), effects, color=["#EE6677" if x else "#4477AA" for x in larger])
+    for y, value in enumerate(effects):
+        ax.annotate(
+            f" {value:.0f}" if value >= 100 else f" {value:.1f}",
+            (value, y),
+            va="center",
+            fontsize=9,
+        )
+    ax.axvline(decade(T), color="0.3", lw=1, ls="--")
+    ax.annotate("factor 10 in K ", (decade(T), 1.0), xycoords=("data", "axes fraction"),
+                ha="right", va="bottom", fontsize=9, color="0.3")  # fmt: skip
+    labels = [
+        f"{name} ({frame.loc[name, 'example']})" if frame.loc[name, "example"] else name
+        for name in effects.index
+    ]
+    ax.set_yticks(range(len(effects)), labels, fontsize=9)
+    ax.set_xscale("log")
+    ax.set_xlim(0.05, max(20.0, 3 * effects.max()) if len(effects) else 20.0)
+    ax.set_xlabel("size of the effect on G / kJ/mol")
+    return ax
+
+
 def reset() -> None:
     """Delete all entries."""
     _path().unlink(missing_ok=True)

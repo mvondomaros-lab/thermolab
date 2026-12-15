@@ -73,18 +73,20 @@ copies; edit them freely.
 | 0 | Start: three light gases, notebooks and Python |
 | 1 | From structure to G |
 | 2 | Reactions and equilibrium constants |
-| 3 | Soft modes and quasi-RRHO |
-| 4 | Internal rotation |
-| 5 | Conformer ensembles |
+| 3 | Weakly bound complexes (soft modes, quasi-RRHO) |
+| 4 | Molecules with methyl groups (internal rotation) |
+| 5 | The entropy of hexane (conformer ensembles) |
 | 6 | Free energies in solution |
 | 7 | Explicit solvent molecules |
 | 8 | When calculations go wrong |
 | 9 | Your own project (optional template) |
 
-Each part asks how large the effect of one model assumption on G is and records
-your result in an error budget, `tl.budget.table()`, which grows from part to
-part and contains only what you have computed yourself (`tl.budget.reset()`
-empties it). For scale: at 298 K, a change of ΔG by 5.7 kJ/mol changes an equilibrium
+Most parts follow the same pattern: try the obvious calculation, see that it
+disagrees with the measurement, test the possible causes, repair the model. The
+effects on G that you find go into an error budget, `tl.budget.plot()`, which grows
+from part to part and contains only what you have computed yourself
+(`tl.budget.reset()` empties it). Now and then you write down an estimate before you
+see a result and collect points (`tl.estimates()`). For scale: at 298 K, a change of ΔG by 5.7 kJ/mol changes an equilibrium
 constant by a factor of 10.
 
 Calculations are cached in `~/.cache/thermolab`, so a notebook runs again
@@ -93,7 +95,7 @@ within seconds.
 ### Help with the exercises
 
 Every exercise has an id such as 3.2 (part 3, exercise 2). It is shown in the
-heading of the exercise ("Exercise 3.2 · …") and in its `# TODO` lines. Below
+heading of the exercise ("Exercise 3.2: …"). Below
 each exercise, **Hint 1** opens a first hint; inside it, **Hint 2** opens a
 second hint, and inside that, **Solution** opens one complete solution. To skip
 an exercise, copy the solution into the exercise cell and run it. Questions in

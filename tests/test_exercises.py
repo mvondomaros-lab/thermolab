@@ -26,20 +26,20 @@ def test_every_exercise_has_title_hints_and_solution():
 
 
 def test_hint_and_solution_print(capsys):
-    tl.hint("1.3")
+    tl.hint("1.4")
     first = capsys.readouterr().out
-    assert "Hint 1 of 2 for exercise 1.3 · Symmetry number" in first
-    assert 'tl.hint("1.3", 2)' in first
-    tl.hint("1.3", 2)
-    assert 'tl.solution("1.3")' in capsys.readouterr().out
-    tl.solution("1.3")
-    assert "benzene_sigma1 = tl.thermochemistry(benzene_result, sigma=1)" in capsys.readouterr().out
+    assert "Hint 1 of 2 for exercise 1.4, A wrong symmetry number" in first
+    assert 'tl.hint("1.4", 2)' in first
+    tl.hint("1.4", 2)
+    assert 'tl.solution("1.4")' in capsys.readouterr().out
+    tl.solution("1.4")
+    assert "benzene_wrong = tl.thermochemistry(benzene_result, sigma=1)" in capsys.readouterr().out
 
 
 def test_unknown_exercise_lists_the_part(capsys):
     tl.hint("1.99")
     out = capsys.readouterr().out
-    assert 'no exercise "1.99"' in out and "1.3  Symmetry number" in out
+    assert 'no exercise "1.99"' in out and "1.4  A wrong symmetry number" in out
 
 
 # ---- error budget ----------------------------------------------------------
@@ -82,7 +82,7 @@ def build(tmp_path, monkeypatch, source):
 GOOD = """# %% [markdown]
 # # Part 7
 #
-# ### Exercise · Squares
+# ### Exercise: Squares
 
 # %%
 import thermolab as tl
@@ -105,8 +105,8 @@ def test_build_numbers_exercises_and_adds_hints(tmp_path, monkeypatch):
     import nbformat
 
     student = nbformat.read(tmp_path / "notebooks" / "07_test.ipynb", 4).cells
-    assert "### Exercise 7.1 · Squares" in student[0].source
-    assert "square = ...  # TODO (exercise 7.1)" in student[1].source
+    assert "### Exercise 7.1: Squares" in student[0].source
+    assert "square = ...  # TODO" in student[1].source
     assert student[2].cell_type == "markdown"
     assert student[3].source.startswith(":::{dropdown} Answer\n")
     solved = nbformat.read(tmp_path / "build" / "solutions" / "07_test.ipynb", 4).cells
@@ -142,9 +142,10 @@ def test_hints_and_solution_are_nested_dropdowns(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "change, message",
     [
-        (("### Exercise · Squares", "### Squares"), "outside an exercise"),
-        (("### Exercise · Squares", "### Exercise 7.2 · Squares"), "should carry the number 7.1"),
-        (("### Exercise · Squares", "### 6.1 Squares"), "starts with a number"),
+        (("### Exercise: Squares", "### Squares"), "outside an exercise"),
+        (("### Exercise: Squares", "### Exercise 7.2: Squares"), "should carry the number 7.1"),
+        (("### Exercise: Squares", "### 6.1 Squares"), "starts with a number"),
+        (("### Exercise: Squares", "### Exercise · Squares"), "centre dot"),
         (("# HINT: first hint\n# HINT: second hint\n", ""), "no '# HINT:' line"),
     ],
 )
@@ -155,7 +156,7 @@ def test_build_rejects_inconsistent_sources(tmp_path, monkeypatch, change, messa
 
 def test_build_rejects_exercise_without_cell(tmp_path, monkeypatch):
     source = GOOD.replace(
-        "# ### Exercise · Squares", "# ### Exercise · Empty\n#\n# ### Exercise · Squares"
+        "# ### Exercise: Squares", "# ### Exercise: Empty\n#\n# ### Exercise: Squares"
     )
     with pytest.raises(build_notebooks.BuildError, match="7.1 .Empty. has no exercise cell"):
         build(tmp_path, monkeypatch, source)
@@ -181,12 +182,12 @@ def run(shell, capsys, code: str) -> str:
 
 
 def test_todo_note_only_for_the_three_dots(shell, capsys):
-    out = run(shell, capsys, "x = ...  # TODO (exercise 0.1)\nprint(f'{x:.2f}')")
+    out = run(shell, capsys, "x = ...  # TODO\nprint(f'{x:.2f}')")
     assert "unfinished exercise: a line with" in out
     out = run(shell, capsys, "x.table()")
     assert "still holds ..." in out
     # a wrong name in a cell that still has a TODO line: the name is to blame, not the dots
-    out = run(shell, capsys, "a = k_B * 2\nb = ...  # TODO (exercise 1.1)\nprint(f'{b:.2f}')")
+    out = run(shell, capsys, "a = k_B * 2\nb = ...  # TODO\nprint(f'{b:.2f}')")
     assert "unfinished" not in out
     assert "Did you mean K_B?" in out
 
@@ -205,7 +206,7 @@ def test_syntax_error_looks_as_in_plain_ipython(shell, capsys):
     out = run(shell, capsys, "x = 3 4")
     assert "interactiveshell.py" not in out and "compilerop.py" not in out
     assert "SyntaxError" in out and "Python could not read this line" in out
-    out = run(shell, capsys, "NkT = ... N_A * K_B  # TODO (exercise 0.1)")
+    out = run(shell, capsys, "NkT = ... N_A * K_B  # TODO")
     assert "Delete them" in out
 
 
@@ -319,3 +320,39 @@ def test_notes_for_dictionaries_and_conditions(shell, capsys):
     out = run(shell, capsys, "nu = np.array([-5.0, 50.0, 500.0])\nnp.sum(nu > 0 & nu < 100)")
     assert "(nu > 0) & (nu < 100)" in out
     assert "(nu > 0) & (nu < 100)" in run(shell, capsys, "np.sum(0 < nu < 100)")
+
+
+# ---- estimates and sliders --------------------------------------------------
+
+
+def test_first_estimate_counts(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("THERMOLAB_BUDGET", str(tmp_path / "budget.json"))
+    tl.estimate("barrier", None, 12.0, "kJ/mol")
+    assert "in place of None" in capsys.readouterr().out
+    assert tl.estimates().empty
+    tl.estimate("barrier", 10, 12.0, "kJ/mol")
+    assert "result 12 kJ/mol, your estimate 10 kJ/mol" in capsys.readouterr().out
+    tl.estimate("barrier", 12.0, 12.0, "kJ/mol")
+    out = capsys.readouterr().out
+    assert "your first estimate, 10 kJ/mol, counts" in out and "2 of 3" in out
+
+
+def test_sliders_replace_the_picture_in_place(shell, capsys):
+    shell.run_cell(
+        "import matplotlib; matplotlib.use('agg')\n"
+        "from thermolab import viz\n"
+        "import ipywidgets, IPython.display\n"
+        "boxes = []\n"
+        "IPython.display.display = boxes.append\n"
+        "@viz.sliders(x=(0.0, 3.0, 0.5))\n"
+        "def show(x=1.0):\n"
+        "    import matplotlib.pyplot as plt\n"
+        "    print(f'x = {x}')\n"
+        "    plt.subplots()[1].plot([0, x])\n"
+    )
+    slider, text, picture, other = shell.user_ns["boxes"][0].children
+    first = bytes(picture.value)
+    assert "x = 1.0" in text.value and first.startswith(b"\x89PNG")
+    slider.value = 2.0
+    assert "x = 2.0" in text.value and bytes(picture.value) != first
+    assert other.outputs == ()

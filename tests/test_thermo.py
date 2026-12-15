@@ -109,14 +109,32 @@ def test_imaginary_mode_is_reported_and_left_out():
     assert len(th.wavenumbers) == 2 and th.imaginary[0] == -500.0
 
 
-def test_soft_mode_warning_only_for_harmonic():
+def test_soft_modes_are_noted_without_a_warning():
     entry, molecule = species("H2O")
     freqs = [30.0, *entry["freqs_cm"][1:]]
-    with pytest.warns(tl.ThermoWarning, match="below"):
-        tl.thermochemistry(molecule=molecule, frequencies=freqs)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        tl.thermochemistry(molecule=molecule, frequencies=freqs, vib="grimme")
+        harmonic = tl.thermochemistry(molecule=molecule, frequencies=freqs)
+        grimme = tl.thermochemistry(molecule=molecule, frequencies=freqs, vib="grimme")
+    assert "below" in harmonic.notes[0] and not grimme.notes
+
+
+def test_zero_point_energy_has_its_own_row():
+    entry, molecule = species("H2O")
+    result = tl.thermochemistry(molecule=molecule, frequencies=entry["freqs_cm"])
+    table = result.table(digits=None)
+    assert table.loc["zero-point energy", "H / kJ/mol"] == pytest.approx(result.ZPE)
+    assert table.loc["vibration", "H / kJ/mol"] < 0.1  # thermal part only
+    assert table.loc["total", "G / kJ/mol"] == pytest.approx(result.G)
+
+
+def test_masses_by_element_symbol():
+    water = species("H2O")[1]
+    heavy = water.with_masses({"H": 2.014102}, name="D2O")
+    hydrogens = [i for i, symbol in enumerate(heavy.symbols) if symbol == "H"]
+    assert len(hydrogens) == 2 and all(heavy.masses[hydrogens] == 2.014102)
+    with pytest.raises(ValueError, match="contains no 'D'"):
+        water.with_masses({"D": 2.0})
 
 
 # ------------------------------------------------------------------ vibrations
@@ -214,9 +232,13 @@ def test_results_without_matching_frequencies_are_refused():
     with pytest.raises(TypeError, match="has 3 vibrational modes .* but 6 wavenumbers"):
         tl.thermochemistry(molecule=molecule, frequencies=[*entry["freqs_cm"]] * 2)
     with pytest.raises(TypeError, match="energy= needs a number"):
-        tl.thermochemistry(molecule=molecule, frequencies=entry["freqs_cm"], energy=Result(molecule, -76.0))
+        tl.thermochemistry(
+            molecule=molecule, frequencies=entry["freqs_cm"], energy=Result(molecule, -76.0)
+        )
     with pytest.raises(TypeError, match="replace= needs a dictionary"):
-        tl.thermochemistry(molecule=molecule, frequencies=entry["freqs_cm"], replace=thermo.free_rotor(METHYL, T0))
+        tl.thermochemistry(
+            molecule=molecule, frequencies=entry["freqs_cm"], replace=thermo.free_rotor(METHYL, T0)
+        )
     with pytest.raises(TypeError, match="number in Pa"):
         tl.thermochemistry(molecule=molecule, frequencies=entry["freqs_cm"], p="1 atm")
     for wrong, close in (("Grimme", "grimme"), (298.15, None)):
@@ -227,8 +249,8 @@ def test_results_without_matching_frequencies_are_refused():
 
 def test_warnings_name_the_molecule_and_point_at_the_caller():
     entry, molecule = species("H2O")
-    with pytest.warns(tl.ThermoWarning, match=r"^H2O: 1 mode\(s\) below 100 1/cm \(30\)") as record:
-        tl.thermochemistry(molecule=molecule, frequencies=[30.0, *entry["freqs_cm"][1:]])
+    with pytest.warns(tl.ThermoWarning, match=r"^H2O: 1 imaginary mode\(s\) \(30i") as record:
+        tl.thermochemistry(molecule=molecule, frequencies=[-30.0, *entry["freqs_cm"][1:]])
     assert record[0].filename == __file__
 
 
@@ -240,3 +262,25 @@ def test_barrier_in_the_wrong_unit_is_refused():
     with pytest.raises(ValueError, match="kg m²"):
         thermo.free_rotor(1.6, T0, sigma=3)
     assert thermo.hindered_rotor(10.6e3 / N_A, METHYL, T0).S > 0
+
+
+@pytest.mark.parametrize(
+    "symbols, coords, sigma, chiral",
+    [
+        ("CBrBrBrI", [(0, 0, 0), (1.87, 0, 0.66), (-0.935, 1.6195, 0.66), (-0.935, -1.6195, 0.66), (0, 0, -2.1)], 3, False),
+        ("CFClBrI", [(0, 0, 0), (0.8, 0.8, 0.8), (-1, -1, 1), (-1.1, 1.1, -1.1), (1.2, -1.2, -1.2)], 1, True),
+        ("CFFFF", [(0, 0, 0), (0.8, 0.8, 0.8), (-0.8, -0.8, 0.8), (-0.8, 0.8, -0.8), (0.8, -0.8, -0.8)], 12, False),
+        ("OHH", [(0, 0, 0), (0.76, 0.59, 0), (-0.76, 0.59, 0)], 2, False),
+    ],
+)  # fmt: skip
+def test_symmetry_number_does_not_depend_on_the_order_of_atoms(symbols, coords, sigma, chiral):
+    import itertools
+    import re
+
+    symbols = re.findall("[A-Z][a-z]?", symbols)
+    for order in itertools.permutations(range(len(symbols))):
+        molecule = tl.Molecule(
+            tuple(symbols[i] for i in order), np.array([coords[i] for i in order], float)
+        )
+        assert molecule.symmetry_number == sigma
+        assert molecule.is_chiral == chiral

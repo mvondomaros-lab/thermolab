@@ -37,7 +37,7 @@ tl.viz.view(water_result)
 # quotes. Missing hydrogen atoms are added automatically. This notation is called
 # SMILES.
 #
-# ### Exercise · The other two gases
+# ### Exercise: The other two gases
 #
 # Write the SMILES of methane and of ammonia in place of the three dots `...`, then
 # run the cell. If you are stuck, open **Hint 1** below the cell; the hints open one
@@ -130,7 +130,7 @@ print(N_A * K_B * T * np.log(10) / 1000)  # N k_B T ln 10 in kJ/mol
 #
 # An error message does no harm: correct the cell and run it again.
 #
-# ### Exercise · Entropy and symmetry
+# ### Exercise: Entropy and symmetry
 #
 # The symmetry number $\sigma$ contributes $-N k_\mathrm{B}\ln\sigma$ to the entropy. The
 # line for water ($\sigma = 2$) is given. Write the lines for ammonia ($\sigma = 3$) and
@@ -142,9 +142,9 @@ dS_water = -N_A * K_B * np.log(2)  # J/(mol K)
 dS_ammonia = -N_A * K_B * np.log(3)  # BLANK
 dS_methane = -N_A * K_B * np.log(12)  # BLANK
 
-print(f"methane: contribution of σ {dS_methane:.1f}, S without it {methane_thermo.S - dS_methane:.1f} J/(mol K)")
-print(f"ammonia: contribution of σ {dS_ammonia:.1f}, S without it {ammonia_thermo.S - dS_ammonia:.1f} J/(mol K)")
-print(f"water:   contribution of σ {dS_water:.1f}, S without it {water_thermo.S - dS_water:.1f} J/(mol K)")
+print(f"methane: S = {methane_thermo.S:.1f} J/(mol K), without the symmetry number {methane_thermo.S - dS_methane:.1f}")
+print(f"ammonia: S = {ammonia_thermo.S:.1f} J/(mol K), without the symmetry number {ammonia_thermo.S - dS_ammonia:.1f}")
+print(f"water:   S = {water_thermo.S:.1f} J/(mol K), without the symmetry number {water_thermo.S - dS_water:.1f}")
 
 # %% [markdown]
 # Without $\sigma$ the order would follow the number of atoms, and the value for
@@ -171,7 +171,7 @@ print(f"water:   contribution of σ {dS_water:.1f}, S without it {water_thermo.S
 #
 # ## Continue
 #
-# Go to [Part 1 · From structure to $G$](01_structure_to_G.ipynb). Work at your own
+# Go to [Part 1: From structure to $G$](01_structure_to_G.ipynb). Work at your own
 # pace; nobody has to finish a part within a session.
 #
 # The boxes below are for looking things up. You do not need to read them now.
@@ -181,9 +181,9 @@ print(f"water:   contribution of σ {dS_water:.1f}, S without it {water_thermo.S
 # |---|---|
 # | [1](01_structure_to_G.ipynb) | From structure to $G$ |
 # | [2](02_reactions.ipynb) | Reactions and equilibrium constants |
-# | [3](03_soft_modes.ipynb) | Soft modes and quasi-RRHO |
-# | [4](04_internal_rotation.ipynb) | Internal rotation |
-# | [5](05_conformers.ipynb) | Conformer ensembles |
+# | [3](03_soft_modes.ipynb) | Weakly bound complexes |
+# | [4](04_internal_rotation.ipynb) | Molecules with methyl groups |
+# | [5](05_conformers.ipynb) | The entropy of hexane |
 # | [6](06_solution.ipynb) | Free energies in solution |
 # | [7](07_explicit_solvent.ipynb) | Explicit solvent molecules |
 # | [8](08_failures.ipynb) | When calculations go wrong |
@@ -221,6 +221,7 @@ print(f"water:   contribution of σ {dS_water:.1f}, S without it {water_thermo.S
 # | `K_B` | Boltzmann constant $k_\mathrm{B}$ | $1.380649\times10^{-23}$ J/K |
 # | `H` | Planck constant $h$ | $6.62607015\times10^{-34}$ J s |
 # | `N_A` | Avogadro constant $N_\mathrm{A}$ | $6.02214076\times10^{23}$ mol⁻¹ |
+# | `C_CM` | speed of light $c$ in cm/s | $2.99792458\times10^{10}$ cm/s |
 # | `R` | $N_\mathrm{A} k_\mathrm{B}$ | 8.314 J/(mol K) |
 # | `AMU` | atomic mass unit | $1.66054\times10^{-27}$ kg |
 # | `ANGSTROM` | 1 Å in m | $10^{-10}$ m |
@@ -235,5 +236,6 @@ print(f"water:   contribution of σ {dS_water:.1f}, S without it {water_thermo.S
 # - **Help:** a name followed by a question mark, as `tl.thermochemistry?`, shows what a function does and which options it has.
 # - **Options:** `tl.thermochemistry(water_result, T=500)`: further inputs are written as `name=value`, separated by commas.
 # - **Several values:** an array holds several numbers; arithmetic acts on all of them. `values[0]` is the first one (counting starts at 0).
+# - **Names with values:** curly braces pair names with values, `{"H": 2.014, "O": 15.995}`; this is called a dictionary.
 # - **A function of your own:** `def name(x):`, then indented lines; the text in triple quotes below the `def` line describes the function, and `return` gives the result back.
 # - **Check of the installation:** run `tl.check()` in an empty cell. The output must end with `All good.`; otherwise show it to the instructor.

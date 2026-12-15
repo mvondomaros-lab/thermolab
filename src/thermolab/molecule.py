@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ._options import InvalidInput, InvalidSmiles
+from ._options import InvalidInput, InvalidSmiles, InvalidValue
 from .constants import AMU, ANGSTROM, BOHR, atomic_mass, atomic_number
 
 # Rotational symmetry number of each point group (n is filled in below).
@@ -33,6 +33,62 @@ def symmetry_number_of(point_group: str) -> int:
     return {"C": n, "D": 2 * n, "S": n // 2}[kind]
 
 
+def symmetry_operations(labels, coords, tolerance: float = 0.05, improper: bool = False) -> int:
+    """Number of rotations (or rotoreflections) that map a nonlinear molecule onto itself.
+
+    An operation is fixed by the images of two atoms that are not in line with the
+    centre. Every pair of equivalent atoms is tried: it defines an orthogonal matrix,
+    and the operation counts if every atom lands on an atom of the same kind, within
+    ``tolerance`` in Angstrom after a least-squares fit.
+    """
+    labels = np.asarray(labels)
+    xyz = np.asarray(coords, dtype=float)
+    xyz = xyz - xyz.mean(axis=0)
+    radius = np.linalg.norm(xyz, axis=1)
+
+    def equivalent(i):
+        return np.flatnonzero((labels == labels[i]) & (abs(radius - radius[i]) < 2 * tolerance))
+
+    outside = [i for i in range(len(xyz)) if radius[i] > 0.3]
+    a = min(outside, key=lambda i: (len(equivalent(i)), -radius[i]))
+    height = np.linalg.norm(np.cross(xyz, xyz[a] / radius[a]), axis=1)  # distance from the axis
+    b = min(
+        (i for i in outside if height[i] > max(0.3, 0.3 * height.max())),
+        key=lambda i: (len(equivalent(i)), -height[i]),
+    )
+    sign = -1.0 if improper else 1.0
+
+    def frame(u, v, handedness=1.0):
+        first = u / np.linalg.norm(u)
+        second = v - (v @ first) * first
+        second = second / np.linalg.norm(second)
+        return np.column_stack([first, second, handedness * np.cross(first, second)])
+
+    start = frame(xyz[a], xyz[b])
+    found = set()
+    for i in equivalent(a):
+        for j in equivalent(b):
+            if (
+                abs(np.linalg.norm(xyz[i] - xyz[j]) - np.linalg.norm(xyz[a] - xyz[b]))
+                > 2 * tolerance
+            ):
+                continue
+            if np.linalg.norm(np.cross(xyz[i], xyz[j])) < 1e-3:
+                continue
+            moved = xyz @ (frame(xyz[i], xyz[j], sign) @ start.T).T
+            distance = np.linalg.norm(moved[:, None] - xyz[None], axis=2)
+            distance[labels[:, None] != labels[None]] = np.inf
+            images = distance.argmin(axis=1)
+            if len(set(images)) < len(xyz) or distance.min(axis=1).max() > 0.5:
+                continue
+            u, _, vt = np.linalg.svd(xyz.T @ xyz[images])
+            flip = np.diag([1.0, 1.0, sign * np.sign(np.linalg.det(u @ vt))])
+            fitted = xyz @ (u @ flip @ vt)
+            if np.linalg.norm(fitted - xyz[images], axis=1).max() < tolerance:
+                found.add(tuple(images))
+    return len(found)
+
+
 def _smiles_text(smiles) -> str:
     if smiles is ...:
         raise InvalidInput(
@@ -41,7 +97,7 @@ def _smiles_text(smiles) -> str:
         )
     if not isinstance(smiles, str):
         raise InvalidInput(
-            f"from_smiles needs a SMILES string in quotes, such as \"O\" for water; "
+            f'from_smiles needs a SMILES string in quotes, such as "O" for water; '
             f"got a value of type {type(smiles).__name__}."
         )
     return smiles
@@ -57,13 +113,18 @@ def _invalid_smiles(smiles: str) -> str:
         )
     elif "0" in smiles:
         text += " The digit 0 (zero) is not the element O."
+    elif re.search(r"(Cl|Br|[CNOFIPSH])\d", smiles) and not re.search(r"(\d).*\1", smiles):
+        text += (
+            " A digit does not count atoms. Write every atom, with branches in parentheses: "
+            '"C(Cl)(Cl)(Cl)Cl" is CCl4. Hydrogen atoms are left out.'
+        )
     elif any(c.islower() for c in smiles):
         text += (
             " Lowercase letters stand for aromatic atoms in a ring (c1ccccc1 is benzene); "
             "write other atoms in capitals, as in C or O."
         )
     else:
-        text += " SMILES contain element symbols and bonds, no counts: CO₂ is \"O=C=O\"."
+        text += ' SMILES contain element symbols and bonds, no counts: CO₂ is "O=C=O".'
     return text + " See the box SMILES at the end of Part 0."
 
 
@@ -165,14 +226,25 @@ class Molecule:
     def with_coords(self, coords) -> Molecule:
         return replace(self, coords=np.array(coords, dtype=float))
 
-    def with_masses(self, changes: dict[int, float], name: str | None = None) -> Molecule:
-        """Copy with the masses (in u) of selected atoms (0-based index) replaced.
+    def with_masses(self, changes: dict[str | int, float], name: str | None = None) -> Molecule:
+        """Copy with other masses (in u): ``with_masses({"H": 2.014102})``.
 
+        An element symbol changes all atoms of this element, an atom number (counted
+        from 0) changes a single atom, as in HDO: ``with_masses({1: 2.014102})``.
         ``name`` gives the copy a new name, for example ``name="D2O"``.
         """
         masses = self.masses.copy()
-        for index, mass in changes.items():
-            masses[index] = mass
+        for which, mass in changes.items():
+            if isinstance(which, str):
+                atoms = [i for i, symbol in enumerate(self.symbols) if symbol == which]
+                if not atoms:
+                    raise InvalidValue(
+                        f"{self.name or self.formula} contains no {which!r}; its elements are "
+                        f"{', '.join(dict.fromkeys(self.symbols))}."
+                    )
+                masses[atoms] = mass
+            else:
+                masses[which] = mass
         return replace(self, masses=masses, name=self.name if name is None else name)
 
     def with_sigma(self, sigma: int) -> Molecule:
@@ -228,46 +300,69 @@ class Molecule:
             return "atom"
         return "linear" if self.moments_of_inertia()[0] == 0.0 else "nonlinear"
 
-    def point_group(self, tolerance: float = 0.05) -> str:
-        """Point group label, detected with PySCF within ``tolerance`` (Angstrom).
-
-        Optimised geometries are symmetric only to numerical accuracy, hence the
-        generous default. Isotopic substitution is taken into account through the masses.
-        """
-        from pyscf.symm import geom
-
-        # Isotopes break symmetry: label substituted atoms so they count as a new kind.
+    def _kinds(self) -> list[str]:
+        """Element symbols; isotopes break symmetry, so a substituted atom is a kind of its own."""
         labels = []
         for s, m in zip(self.symbols, self.masses):
             element = "H" if s in ("D", "T") else s
             substituted = abs(m - atomic_mass(element)) > 0.05
             labels.append(f"{element}{round(m)}" if substituted else element)
+        return labels
+
+    def point_group(self, tolerance: float = 0.05) -> str:
+        """Point group label, detected with PySCF within ``tolerance`` (Angstrom).
+
+        Optimised geometries are symmetric only to numerical accuracy, hence the
+        generous default. PySCF sometimes misses an axis; a label that contradicts the
+        counted rotations is tried again with other
+        tolerances.
+        """
+        from pyscf.symm import geom
+
+        labels = self._kinds()
+        expected = self._rotations(tolerance)
         atoms = list(zip(labels, self.coords / (BOHR / ANGSTROM)))
+        first = None
         old = geom.TOLERANCE
-        geom.TOLERANCE = tolerance / (BOHR / ANGSTROM)
         try:
-            return geom.detect_symm(atoms)[0]
+            for factor in (1, 2, 4, 8, 0.2):
+                geom.TOLERANCE = factor * tolerance / (BOHR / ANGSTROM)
+                label = geom.detect_symm(atoms)[0]
+                first = first or label
+                if expected is None or symmetry_number_of(label) == expected:
+                    return label
+            return first
         finally:
             geom.TOLERANCE = old
+
+    def _rotations(self, tolerance: float = 0.05) -> int | None:
+        """Counted proper rotations of a nonlinear molecule, None for atoms and linear molecules."""
+        if self.shape != "nonlinear":
+            return None
+        return symmetry_operations(self._kinds(), self.coords, tolerance)
 
     @property
     def is_chiral(self) -> bool:
         """True if this geometry cannot be superimposed on its mirror image."""
         if self.natoms < 4:
             return False
-        return re.fullmatch(r"C\d+|D\d+|T|O|I", self.point_group()) is not None
+        if self.shape != "nonlinear":
+            return False
+        return symmetry_operations(self._kinds(), self.coords, improper=True) == 0
 
     def named(self, name: str) -> Molecule:
         return replace(self, name=name)
 
     @property
     def symmetry_number(self) -> int:
-        """Rotational symmetry number sigma (fixed value, or from the point group)."""
+        """Rotational symmetry number sigma: a fixed value, or the number of rotations that
+        map the molecule onto itself."""
         if self.sigma is not None:
             return self.sigma
         if self.natoms == 1:
             return 1
-        return symmetry_number_of(self.point_group())
+        counted = self._rotations()
+        return symmetry_number_of(self.point_group()) if counted is None else counted
 
     def distance(self, i: int, j: int) -> float:
         """Distance between atoms i and j (0-based) in Angstrom."""

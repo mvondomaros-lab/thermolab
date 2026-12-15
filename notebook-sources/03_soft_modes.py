@@ -1,430 +1,61 @@
 # %% [markdown]
-# # Part 3 · Soft modes and quasi-RRHO
+# # Part 3: Weakly bound complexes
 #
 # *If something breaks: Kernel → Restart Kernel and Run up to Selected Cell (see
 # "If something breaks" in [Part 0](00_start.ipynb)).*
 #
-# **Goal.** Find out where the harmonic oscillator fails, what the common repairs
-# do, and how much they change $G$. After this part you can
+# **Goal.** Compute the binding free energy of the host-guest complex from the lecture, find
+# out why it disagrees with the measurement, and repair what can be repaired. After this part
+# you can
 #
-# - explain why modes with $h\nu < k_\mathrm{B}T$ dominate the vibrational entropy,
-# - apply the interpolation of Grimme and the frequency raising of Truhlar and state what each assumes,
-# - recognise structures that are not minima,
-# - quantify the uncertainty that soft modes add to an association free energy.
+# - split a binding free energy into contributions and test each against a reference,
+# - explain how much entropy a soft vibration carries,
+# - apply the repairs of Grimme and of Truhlar and say what each assumes.
 #
-# The first cell loads what this part needs:
-#
-# - NumPy, pandas for tables, and `interact` for sliders;
-# - ThermoLab as `tl`, with its modules `thermo` (formulas) and `viz` (pictures);
-# - the constants $k_\mathrm{B}$, $N_\mathrm{A}$, $R = N_\mathrm{A}k_\mathrm{B}$ and the Hartree in kJ/mol (table at the end of Part 0).
-#
-# `T` is the temperature used throughout, 298.15 K.
+# The first cell loads NumPy, matplotlib, ThermoLab with its modules `thermo` (formulas) and
+# `viz` (pictures), and constants.
 
 # %%
+import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
-from ipywidgets import interact
 
 import thermolab as tl
 from thermolab import thermo, viz
-from thermolab.constants import HARTREE_KJ_PER_MOL, K_B, N_A, R
+from thermolab.constants import HARTREE_KJ_PER_MOL, N_A
 
 T = 298.15  # K
 
 # %% [markdown]
-# ## The entropy of one mode
+# ## A guest in its host
 #
-# For a harmonic oscillator with $x = \Theta_\text{vib}/T$
+# In the lecture, bromobenzene slipped into the ring-shaped, fourfold charged host CBPQT⁴⁺ in
+# water. Measured: $\Delta G = -21$ kJ/mol. The calculation shown in the lecture, with an energy
+# from density functional theory, split it as follows (kJ/mol):
 #
-# $$\frac{S}{N k_\mathrm{B}} = \frac{x}{e^{x}-1} - \ln\!\left(1-e^{-x}\right)\;\xrightarrow{\;x\ll1\;}\;1 + \ln\frac{T}{\Theta_\text{vib}}.$$
+# | binding energy | solvation | translation | rotation | vibration | sum |
+# |---|---|---|---|---|---|
+# | −92 | +11 | +44 | +27 | −12 | −23 |
 #
-# The entropy grows without bound as the wavenumber goes to zero.
-# `thermo.oscillator_entropy(nu, T)` evaluates the formula per molecule in J/K. The
-# `for` loop runs the indented lines once for each wavenumber `nu_example` in the list.
-
-# %%
-for nu_example in [3000, 1000, 300, 100, 50, 20, 10]:
-    S_mode = thermo.oscillator_entropy(nu_example, T) * N_A  # J/(mol K)
-    print(f"{nu_example} cm⁻¹:  S = {S_mode:.2f} J/(mol K),  -TS = {-T * S_mode / 1000:.2f} kJ/mol")
-
-# %% [markdown]
-# ### Exercise · Free energy of one mode
-#
-# Confirm the rule of thumb from the exercises of the lecture: for a soft mode,
-# halving the wavenumber lowers $G$ by $N k_\mathrm{B}T\ln 2 = 1.7$ kJ/mol.
-#
-# The free energy of one mode is $G = U - TS$. `thermo.oscillator_energy(nu, T)`
-# returns $U$ including the zero-point energy, `thermo.oscillator_entropy(nu, T)`
-# returns $S$, both per molecule in SI units. Compute $G$ at 40 and at 20 cm⁻¹.
-# The lines for $U$ and $S$ at 40 cm⁻¹ are written out.
-
-# %%
-# HINT: $G = U - TS$. `U_40` is in kJ/mol, `S_40` in J/(mol K): divide `T * S_40` by 1000.
-# HINT: The three lines for 20 cm⁻¹ follow the three lines for 40 cm⁻¹, with `20.0` instead of `40.0`.
-U_40 = thermo.oscillator_energy(40.0, T) * N_A / 1000  # kJ/mol
-S_40 = thermo.oscillator_entropy(40.0, T) * N_A  # J/(mol K)
-G_40 = U_40 - T * S_40 / 1000  # BLANK
-U_20 = thermo.oscillator_energy(20.0, T) * N_A / 1000  # BLANK
-S_20 = thermo.oscillator_entropy(20.0, T) * N_A  # BLANK
-G_20 = U_20 - T * S_20 / 1000  # BLANK
-NkT_ln2 = N_A * K_B * T * np.log(2) / 1000  # kJ/mol
-
-print(f"G(40 cm⁻¹) = {G_40:.2f} kJ/mol")
-print(f"G(20 cm⁻¹) = {G_20:.2f} kJ/mol")
-print(f"G(20 cm⁻¹) - G(40 cm⁻¹) = {G_20 - G_40:.2f} kJ/mol")
-print(f"N k_B T ln 2 = {NkT_ln2:.2f} kJ/mol")
-
-# %% [markdown]
-# A soft mode whose wavenumber is uncertain by a factor of two (12 or 25 cm⁻¹ are
-# both plausible outcomes of the same calculation) makes $G$ uncertain by 1.7 kJ/mol.
-# Six such modes: 10 kJ/mol.
-#
-# ## Two repairs
-#
-# Soft modes are rarely harmonic vibrations. They are hindered rotations and
-# large-amplitude motions whose true entropy stays finite.
-#
-# **Grimme (2012).** Read each mode also as a free rotor with the moment of inertia
-# $I = h/(8\pi^2 c\tilde\nu)$, capped by an average molecular value. Interpolate the
-# entropy between oscillator and rotor with
-# $w = 1/\left(1 + (\tilde\nu_0/\tilde\nu)^4\right)$.
-#
-# **Truhlar (2011).** Evaluate the oscillator entropy at $\max(\tilde\nu, \tilde\nu_0)$.
-#
-# Both keep the harmonic energy and change only the entropy. Both contain a
-# parameter, the wavenumber $\tilde\nu_0$, usually 100 cm⁻¹. The slider `cutoff`
-# sets $\tilde\nu_0$, the slider `T_slider` the temperature. You do not need to
-# understand the code of this cell: it only draws the sliders and the picture.
-
-# %%
-@interact(cutoff=(20.0, 300.0, 10.0), T_slider=(100.0, 600.0, 25.0))
-def models(cutoff=100.0, T_slider=300.0):
-    ax = viz.entropy_models(T=T_slider, cutoff=cutoff)
-    ax.set_ylim(0, 45)
-
-# %% [markdown]
-# **Questions.**
-#
-# 1. Where do the models agree, and where does the choice matter?
-# 2. Which model gives the lower entropy below $\tilde\nu_0$? What does that imply for a computed association free energy?
-# 3. What happens to the difference between the models when you lower $\tilde\nu_0$ to 50 cm⁻¹ (the default of the program xtb)?
-
-# %% [markdown] answer
-# 1. Above about $2\tilde\nu_0$ all models coincide; below, they differ by several
-#    J/(mol K) per mode.
-# 2. Truhlar's raising: it keeps the entropy of every soft mode at the value of
-#    $\tilde\nu_0$. Complexes with many soft modes therefore come out least stable
-#    with this model.
-# 3. Fewer modes are affected and the corrections shrink. The parameter is part of
-#    the result and has to be reported.
-
-# %% [markdown]
-# ## Association creates soft modes
-#
-# Two nonlinear molecules have $2\times 6$ translations and rotations; their complex
-# has 6. The six lost motions become **six new vibrations** of the molecules against
-# each other. How soft they are depends on the binding.
-#
-# ### A stiff complex: the formic acid dimer
-#
-# `tl.dock(a, b)` searches for a low-energy arrangement of two molecules: it
-# optimises a few dozen random relative placements and returns the best. The complex
-# is then optimised and its frequencies computed as usual.
-
-# %%
-acid = tl.Molecule.from_smiles("OC=O", name="formic acid")
-acid_result = tl.optfreq(acid)
-acid_pair = tl.dock(acid_result, acid_result)
-acid_dimer_result = tl.optfreq(acid_pair)
-print(acid_dimer_result, " point group:", acid_dimer_result.molecule.point_group())
-viz.view(acid_dimer_result)
-
-# %%
-print("six lowest modes of the dimer / cm⁻¹:", np.round(acid_dimer_result.frequencies[:6]))
-print("lowest modes of the monomer / cm⁻¹:  ", np.round(acid_result.frequencies[:3]))
-
-# %% [markdown]
-# The function `association` sets up the reaction $2\,\mathrm{M} \rightarrow \mathrm{D}$.
-# The values after `=` in its first line are defaults: `association(acid_result,
-# acid_dimer_result)` uses the harmonic model, `association(acid_result,
-# acid_dimer_result, vib="grimme")` uses Grimme's.
-#
-# The table is built with `pd.DataFrame` from a dictionary: each key is a column
-# title, each list holds the values of that column, and `index` names the rows.
-# `acid_models.round(1)` shows it with one decimal.
-
-# %%
-def association(monomer, dimer, vib="harmonic", cutoff=100.0, T=T):
-    """Reaction 2 M -> D; vib, cutoff and T are passed on to tl.thermochemistry."""
-    monomer_thermo = tl.thermochemistry(monomer, vib=vib, cutoff=cutoff, T=T)
-    dimer_thermo = tl.thermochemistry(dimer, vib=vib, cutoff=cutoff, T=T)
-    return tl.Reaction("2 M -> D", {"M": monomer_thermo, "D": dimer_thermo})
-
-
-acid_harmonic = association(acid_result, acid_dimer_result)
-acid_grimme = association(acid_result, acid_dimer_result, vib="grimme")
-acid_truhlar = association(acid_result, acid_dimer_result, vib="truhlar")
-
-acid_models = pd.DataFrame(
-    {
-        "harmonic": [acid_harmonic.dH, acid_harmonic.dS, acid_harmonic.dG],
-        "grimme": [acid_grimme.dH, acid_grimme.dS, acid_grimme.dG],
-        "truhlar": [acid_truhlar.dH, acid_truhlar.dS, acid_truhlar.dG],
-    },
-    index=["ΔH / kJ/mol", "ΔS / J/(mol K)", "ΔG / kJ/mol"],
-)
-acid_models.round(1)
-
-# %% [markdown]
-# Measured for the dimerisation in the gas phase: $\Delta H \approx -60$ kJ/mol and
-# $\Delta S \approx -150$ J/(mol K). Two hydrogen bonds make the new modes stiff,
-# and the three models agree within 1 kJ/mol. The warning above names the one mode
-# of the dimer below 100 cm⁻¹, which the harmonic model treats as an oscillator.
-#
-# **Question.** $\Delta S$ is large and negative although six new vibrations appear.
-# Which motions lose entropy? The table of the reaction shows it.
-
-# %%
-acid_harmonic.table(digits=1)
-
-# %% [markdown] answer
-# Translation and rotation: the complex has the translation and rotation of one
-# molecule instead of two, which changes $S$ by about $-150$ and $-70$ J/(mol K).
-# The six new vibrations give back only about 55 J/(mol K).
-
-# %% [markdown]
-# ### A soft complex: the benzene dimer
-#
-# No hydrogen bonds, only dispersion. Repeat the analysis.
-
-# %%
-benzene = tl.Molecule.from_smiles("c1ccccc1", name="benzene")
-benzene_result = tl.optfreq(benzene)
-benzene_pair = tl.dock(benzene_result, benzene_result)
-benzene_dimer_result = tl.optfreq(benzene_pair)
-print("six lowest modes / cm⁻¹:", np.round(benzene_dimer_result.frequencies[:6]))
-viz.view(benzene_dimer_result)
-
-# %% [markdown]
-# ### Exercise · The benzene dimer
-#
-# Compute the association of benzene with the three models, as for formic acid.
-# The harmonic line is written out.
-
-# %%
-# HINT: Follow the cell for formic acid: the same function `association`, with `benzene_result` and `benzene_dimer_result`.
-# HINT: The model is chosen with `vib="grimme"` or `vib="truhlar"`.
-benzene_harmonic = association(benzene_result, benzene_dimer_result)
-benzene_grimme = association(benzene_result, benzene_dimer_result, vib="grimme")  # BLANK
-benzene_truhlar = association(benzene_result, benzene_dimer_result, vib="truhlar")  # BLANK
-
-benzene_models = pd.DataFrame(
-    {
-        "harmonic": [benzene_harmonic.dH, benzene_harmonic.dS, benzene_harmonic.dG],
-        "grimme": [benzene_grimme.dH, benzene_grimme.dS, benzene_grimme.dG],
-        "truhlar": [benzene_truhlar.dH, benzene_truhlar.dS, benzene_truhlar.dG],
-    },
-    index=["ΔH / kJ/mol", "ΔS / J/(mol K)", "ΔG / kJ/mol"],
-)
-benzene_models.round(1)
-
-# %% [markdown]
-# The enthalpy is the same in all three columns; the free energy differs by more
-# than 10 kJ/mol, two factors of 10 in $K$. Look at the modes one by one:
-# `.mode_table()` returns one row per mode, and `.head(8)` shows the first eight rows.
-
-# %%
-benzene_dimer_grimme = tl.thermochemistry(benzene_dimer_result, vib="grimme")
-benzene_dimer_modes = benzene_dimer_grimme.mode_table()
-benzene_dimer_modes.head(8)
-
-# %% [markdown]
-# The same modes on the curves of the models (`nu_dimer[nu_dimer > 0]` keeps the
-# wavenumbers greater than zero):
-
-# %%
-nu_dimer = benzene_dimer_result.frequencies
-ax = viz.entropy_models(marks=nu_dimer[nu_dimer > 0])
-ax.set_title("modes of the benzene dimer on the harmonic curve");
-
-# %% [markdown]
-# ### A structure that is not a minimum
-#
-# The cells for the benzene dimer gave warnings. Here they are again (the semicolon
-# at the end suppresses the display of the result):
-
-# %%
-tl.thermochemistry(benzene_dimer_result);
-
-# %% [markdown]
-# A mode with imaginary wavenumber (listed as a negative number) means negative
-# curvature: along this direction the energy goes down, the structure is a saddle
-# point, and the mode has no partition function. ThermoLab leaves it out and tells
-# you; some programs leave it out silently, others treat it as a real mode.
-#
-# Tiny imaginary wavenumbers (a few cm⁻¹) on a flat surface are usually
-# numerical noise of the optimisation. A large one is a genuine saddle point.
-#
-# Planar ammonia is a saddle point. The next cell builds it from coordinates in Å
-# (nitrogen at the origin, the hydrogen atoms 1 Å away, 120° apart) and computes
-# its frequencies.
-
-# %%
-planar_nh3 = tl.Molecule(
-    ("N", "H", "H", "H"),
-    [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [-0.5, 0.866, 0.0], [-0.5, -0.866, 0.0]],
-    name="planar NH3",
-)
-nh3_saddle = tl.optfreq(planar_nh3)
-print("point group:", nh3_saddle.molecule.point_group())
-print("wavenumbers / cm⁻¹:", np.round(nh3_saddle.frequencies))
-viz.view(nh3_saddle, mode=0)
-
-# %% [markdown]
-# ### Exercise · From the saddle point to the minimum
-#
-# The imaginary mode shows the way downhill. `nh3_saddle.modes[0]` holds the
-# displacement of every atom along it (square brackets: `.modes` is an array); the
-# first two lines of the next cell move the atoms by 0.3 times this displacement.
-# Optimise the displaced structure and compute its frequencies with `tl.optfreq`, so
-# that the cell can check that it is a minimum. Then compute the height of the
-# inversion barrier of ammonia in this model: the electronic energy of the saddle
-# point minus that of the minimum (`.energy`, in Hartree; multiply the difference by
-# `HARTREE_KJ_PER_MOL` for kJ/mol). You should get about 26 kJ/mol (measured: 24 kJ/mol).
-
-# %%
-displaced_coords = nh3_saddle.molecule.coords + 0.3 * nh3_saddle.modes[0]  # Å
-nh3_displaced = tl.Molecule(("N", "H", "H", "H"), displaced_coords, name="NH3")
-
-# HINT: Optimisation and frequencies: `tl.optfreq`, as for every molecule so far. The barrier is the energy of the saddle point minus that of the minimum.
-# HINT: The energies (`.energy`) are in Hartree; `HARTREE_KJ_PER_MOL` converts the difference to kJ/mol.
-nh3_minimum = tl.optfreq(nh3_displaced)  # BLANK
-barrier_nh3 = (nh3_saddle.energy - nh3_minimum.energy) * HARTREE_KJ_PER_MOL  # BLANK
-
-print("point group:", nh3_minimum.molecule.point_group())
-print("wavenumbers / cm⁻¹:", np.round(nh3_minimum.frequencies))
-print(f"inversion barrier = {barrier_nh3:.1f} kJ/mol")
-
-# %% [markdown]
-# ## How robust is the answer?
-#
-# Two experiments on the benzene dimer.
-#
-# **(a) The parameter.** Vary $\tilde\nu_0$ and watch $\Delta G$. You do not need to
-# understand the code of this cell: it only draws the slider and prints the numbers.
-
-# %%
-@interact(cutoff=(25.0, 200.0, 25.0))
-def cutoff_dependence(cutoff=100.0):
-    for model in ["harmonic", "grimme", "truhlar"]:
-        reaction = association(benzene_result, benzene_dimer_result, vib=model, cutoff=cutoff)
-        print(f"{model}: ΔG = {reaction.dG:.2f} kJ/mol")
-
-# %% [markdown]
-# The harmonic value does not depend on $\tilde\nu_0$. Between 25 and 200 cm⁻¹ the
-# value of Grimme's model changes by about 5 kJ/mol, that of Truhlar's by about
-# 18 kJ/mol: the parameter is as much part of the result as the model.
-
-# %% [markdown]
-# **(b) The wavenumbers themselves.** Soft modes are numerically delicate. Suppose
-# every mode below 100 cm⁻¹ is uncertain by ±30 %.
-#
-# ### Exercise · Scaled soft modes
-#
-# The function `scaled_association(factor, vib)` returns $\Delta G$ of the
-# dimerisation with all real modes of the dimer below 100 cm⁻¹ multiplied by
-# `factor`. Its first three lines prepare the wavenumbers `nu`: `soft` is `True`
-# for each real mode below 100 cm⁻¹, and `nu[soft]` are these modes.
-# `tl.thermochemistry(result, frequencies=nu)` uses the wavenumbers `nu` instead
-# of those of `result`. Write the two lines for the thermochemistry of dimer and
-# monomer, both with the model `vib=vib`; the cell then computes $\Delta G$ for the
-# factors 0.7, 1.0 and 1.3.
-
-# %%
-# HINT: The dimer gets the scaled wavenumbers `nu`; the monomer stays as it is. Both use the model `vib`.
-# HINT: Dimer: `tl.thermochemistry(benzene_dimer_result, ...)` with `frequencies=nu` and `vib=vib`. Monomer: as in `association`, with `benzene_result`.
-def scaled_association(factor, vib):
-    """ΔG (kJ/mol) of the benzene dimerisation with the dimer's modes below 100 cm⁻¹ multiplied by factor."""
-    nu = benzene_dimer_result.frequencies.copy()  # a copy: the stored result stays unchanged
-    soft = (nu > 0) & (nu < 100)
-    nu[soft] = factor * nu[soft]
-    dimer_thermo = tl.thermochemistry(benzene_dimer_result, frequencies=nu, vib=vib)  # BLANK
-    monomer_thermo = tl.thermochemistry(benzene_result, vib=vib)  # BLANK
-    scaled = tl.Reaction("2 M -> D", {"M": monomer_thermo, "D": dimer_thermo})
-    return scaled.dG
-
-
-scaled_models = pd.DataFrame(
-    {
-        "harmonic": [scaled_association(0.7, "harmonic"), scaled_association(1.0, "harmonic"), scaled_association(1.3, "harmonic")],
-        "grimme": [scaled_association(0.7, "grimme"), scaled_association(1.0, "grimme"), scaled_association(1.3, "grimme")],
-        "truhlar": [scaled_association(0.7, "truhlar"), scaled_association(1.0, "truhlar"), scaled_association(1.3, "truhlar")],
-    },
-    index=["× 0.7", "× 1.0", "× 1.3"],
-)
-scaled_models.round(2)
-
-# %% [markdown]
-# The quasi-RRHO models do two things: they shift the result, and they make it
-# **less sensitive** to the soft wavenumbers. The second effect is their main merit.
-#
-# Add the effect of the harmonic model and of the choice of the repair to the error
-# budget, each as "X instead of Y" with the change of $\Delta G$ caused by X.
-
-# %%
-tl.budget.add(
-    "soft modes: harmonic instead of quasi-RRHO (Grimme)", benzene_harmonic.dG - benzene_grimme.dG,
-    "benzene dimer", "intermolecular modes below 100 1/cm",
-    part=3,
-)
-tl.budget.add(
-    "soft modes: Truhlar instead of Grimme", benzene_truhlar.dG - benzene_grimme.dG,
-    "benzene dimer", "both with 100 1/cm",
-    part=3,
-)
-tl.budget.table()
-
-# %% [markdown]
-# ## The example of the lecture: a guest in its host
-#
-# In the lecture, bromobenzene slipped into the ring-shaped, fourfold charged host
-# CBPQT⁴⁺ in water. The numbers there, in kJ/mol: binding energy −92, solvation +11,
-# thermal contribution +59, sum −23; measured −21. The thermal part split into
-# translation +44, rotation +27 and vibration −12.
-#
-# Host, guest and complex (84 atoms) are part of the reference data, computed with
-# GFN2-xTB in a continuum model of water (`level=` and `solvent=` select them). They
-# take ten minutes of computing, so they are loaded instead of recomputed. In the
-# next cell, `len` counts the modes and `np.sum(nu < 100)` counts those below 100 cm⁻¹.
+# Host, guest and complex (84 atoms) have been computed beforehand with GFN2-xTB in a continuum
+# model of water, which includes the solvation in the electronic energy; `tl.reference.load`
+# reads them.
 
 # %%
 host_result = tl.reference.load("CBPQT", level="gfn2-xtb", solvent="water")
 guest_result = tl.reference.load("bromobenzene", level="gfn2-xtb", solvent="water")
 complex_result = tl.reference.load("bromobenzene@CBPQT", level="gfn2-xtb", solvent="water")
-
-binding = (complex_result.energy - host_result.energy - guest_result.energy) * HARTREE_KJ_PER_MOL
-print(f"binding energy (with solvation): {binding:.1f} kJ/mol")
-
-nu_host = host_result.frequencies
-nu_guest = guest_result.frequencies
-nu_complex = complex_result.frequencies
-print(f"host:    {len(nu_host)} modes, {np.sum(nu_host < 100)} below 100 cm⁻¹, lowest {nu_host[0]:.0f} cm⁻¹")
-print(f"guest:   {len(nu_guest)} modes, {np.sum(nu_guest < 100)} below 100 cm⁻¹, lowest {nu_guest[0]:.0f} cm⁻¹")
-print(f"complex: {len(nu_complex)} modes, {np.sum(nu_complex < 100)} below 100 cm⁻¹, lowest {nu_complex[0]:.0f} cm⁻¹")
 viz.view(complex_result)
 
 # %% [markdown]
-# ### Exercise · Host and guest
+# ### Exercise: The binding free energy
 #
-# Compute the thermal contribution to the binding free energy,
-# $\Delta G - \Delta E$, with the three vibrational models. The function
-# `host_guest(vib)` sets up the reaction host + guest → complex; complete it
-# following `association`. `.dE` of a reaction is the difference of the electronic
-# energies, here the binding energy above. The harmonic lines are written out.
+# Complete the function `host_guest(vib)`, which sets up host + guest → complex, following the
+# line for the host. The option `vib=` selects the model of the vibrations; for now it is the
+# harmonic oscillator of Parts 1 and 2.
 
 # %%
-# HINT: In `host_guest`, guest and complex follow the line for the host, with `guest_result` and `complex_result`.
-# HINT: The thermal contributions follow `thermal_harmonic`, with `hg_grimme` and `hg_truhlar`.
+# HINT: Guest and complex follow the line for the host, with `guest_result` and `complex_result`.
+# HINT: The names that the last line of the function expects are `guest_thermo` and `complex_thermo`.
 def host_guest(vib):
     """Reaction host + guest -> complex with the vibrational model vib."""
     host_thermo = tl.thermochemistry(host_result, vib=vib)
@@ -434,168 +65,316 @@ def host_guest(vib):
 
 
 hg_harmonic = host_guest("harmonic")
-hg_grimme = host_guest("grimme")
-hg_truhlar = host_guest("truhlar")
-
-thermal_harmonic = hg_harmonic.dG - hg_harmonic.dE
-thermal_grimme = hg_grimme.dG - hg_grimme.dE  # BLANK
-thermal_truhlar = hg_truhlar.dG - hg_truhlar.dE  # BLANK
-
-print(f"harmonic: thermal contribution {thermal_harmonic:.1f} kJ/mol, ΔG = {hg_harmonic.dG:.1f} kJ/mol")
-print(f"grimme:   thermal contribution {thermal_grimme:.1f} kJ/mol, ΔG = {hg_grimme.dG:.1f} kJ/mol")
-print(f"truhlar:  thermal contribution {thermal_truhlar:.1f} kJ/mol, ΔG = {hg_truhlar.dG:.1f} kJ/mol")
+print(f"ΔG = {hg_harmonic.dG:.1f} kJ/mol, measured -21 kJ/mol")
 
 # %% [markdown]
-# The split into the kinds of motion, with Grimme's model: the table of the
-# reaction is complex minus host minus guest.
+# Wrong by 10 kJ/mol, a factor of 60 in $K$. Is that the method, or the model?
+#
+# ### Exercise: Three suspects
+#
+# Compute the binding energy including solvation (`.dE`, lecture: $-92 + 11 = -81$ kJ/mol) and the
+# thermal contribution $\Delta G - \Delta E$ (lecture: +59 kJ/mol). Then compare the bars of the
+# picture with the table of the lecture.
 
 # %%
-hg_grimme.table()
+# HINT: The binding energy is `hg_harmonic.dE`.
+# HINT: The thermal contribution is everything except the binding energy: `hg_harmonic.dG` minus `hg_harmonic.dE`.
+binding = hg_harmonic.dE  # BLANK
+thermal = hg_harmonic.dG - hg_harmonic.dE  # BLANK
+
+print(f"binding energy:       {binding:6.1f} kJ/mol, lecture -81")
+print(f"thermal contribution: {thermal:6.1f} kJ/mol, lecture +59")
+print("modes of the complex below 100 cm⁻¹:", np.sum(complex_result.frequencies < 100))
+viz.contributions(hg_harmonic);
 
 # %% [markdown]
-# **Questions.**
-#
-# 1. Compare the column $G$ with the numbers of the lecture. Which of the three thermal terms are reliable, and which one depends on the model?
-# 2. How large is the spread between the three models on the scale of 5.7 kJ/mol? The harmonic model gives the most favourable binding: why?
-# 3. The binding energy including solvation is about 20 kJ/mol weaker than in the lecture ($-92 + 11 = -81$ kJ/mol). Which parts of the calculation are responsible?
+# **Question.** Which suspects are innocent, and which are not?
 
 # %% [markdown] answer
-# 1. Translation (+47) and rotation (+28) reproduce the lecture (+44, +27): they
-#    follow from masses and geometry alone. The vibrational term (−14 with Grimme's
-#    model, −12 in the lecture) comes from the new soft modes of the guest in the
-#    host and changes with the model.
-# 2. The thermal contribution is 48, 58 and 63 kJ/mol: a spread of 15 kJ/mol, almost
-#    three factors of 10 in $K$. The harmonic model assigns the soft modes (down to
-#    7 cm⁻¹) a very large entropy, which favours the complex.
-# 3. The electronic energy and the solvation model (Parts 2 and 6): GFN2-xTB with a
-#    simple continuum model instead of a density functional with a better solvation model.
+# Translation (+47) and rotation (+28) agree with the lecture (+44, +27): they need only masses
+# and geometry. (The lecture counts $\Delta(pV) = -2.5$ kJ/mol with the translation, the picture
+# shows it separately.) Two parts do not. The vibrations give about $-24$ kJ/mol (with the zero-point
+# energy) instead of $-12$, so the thermal contribution is 11 kJ/mol too favourable. The binding
+# energy is 22 kJ/mol too weak. The two errors have opposite signs and partly cancel.
+
+# %% [markdown]
+# The binding energy is a question of the electronic structure method and the solvation model
+# (Parts 2 and 6). The vibrations are a question of the model, and the complex has 18 modes below
+# 100 cm⁻¹. How much can such a mode carry?
+#
+# ## How much entropy can one vibration carry?
+#
+# For a harmonic oscillator with $x = \Theta_\text{vib}/T$
+#
+# $$\frac{S}{N k_\mathrm{B}} = \frac{x}{e^{x}-1} - \ln\!\left(1-e^{-x}\right)\;\xrightarrow{\;x\ll1\;}\;1 + \ln\frac{T}{\Theta_\text{vib}} .$$
+#
+# As the wavenumber goes to zero, the entropy grows without bound. A methyl group that rotates
+# completely freely against a heavy frame has 15.1 J/(mol K) at 298 K, as you saw in the
+# lecture. `thermo.oscillator_entropy(nu, T)` evaluates the formula for one mode, per molecule in
+# J/K; times `N_A` gives J/(mol K).
+#
+# **Find the wavenumber** at which one harmonic vibration carries as much entropy as the free
+# methyl rotor: change `nu_try` and run the cell again until the result is 15.1 J/(mol K).
+
+# %%
+nu_try = 300.0  # cm⁻¹: change this value and run the cell again
+
+S_mode = thermo.oscillator_entropy(nu_try, T) * N_A
+print(f"{nu_try:.0f} cm⁻¹: S = {S_mode:.1f} J/(mol K)")
+
+# %% [markdown] answer
+# At about 92 cm⁻¹. Below it, the harmonic model gives one vibration more entropy than a free
+# rotation of a methyl group could have. Every further halving of the wavenumber adds
+# $N k_\mathrm{B}\ln 2 = 5.8$ J/(mol K) and lowers $G$ by $N k_\mathrm{B}T\ln 2 = 1.7$ kJ/mol. The
+# lowest mode of the complex lies at 7 cm⁻¹.
+
+# %% [markdown]
+# ## Two repairs
+#
+# Soft modes are rarely harmonic vibrations: they are hindered rotations and other
+# large-amplitude motions, whose entropy stays finite. Two common repairs change the entropy of
+# soft modes and keep their harmonic energy. Both have a parameter, the wavenumber
+# $\tilde\nu_0$, usually 100 cm⁻¹.
+#
+# - **Grimme (2012)** treats a soft mode as a free rotor and a stiff one as an oscillator, with a smooth change around $\tilde\nu_0$.
+# - **Truhlar (2011)** treats every mode below $\tilde\nu_0$ as an oscillator with the wavenumber $\tilde\nu_0$.
+
+# %% [markdown] answer: The formulas of the two repairs
+# Grimme: the rotor has the moment of inertia $I = h/(8\pi^2 c\tilde\nu)$, limited to an average
+# molecular value, and the entropy is $w S_\text{oscillator} + (1-w) S_\text{rotor}$ with
+# $w = 1/\left(1 + (\tilde\nu_0/\tilde\nu)^4\right)$. Truhlar: the oscillator entropy is evaluated
+# at $\max(\tilde\nu, \tilde\nu_0)$.
+
+# %% [markdown]
+# The sliders set $\tilde\nu_0$ (`cutoff`) and the temperature. You do not need to understand the
+# code of this cell.
+
+# %%
+@viz.sliders(cutoff=(20.0, 300.0, 10.0), T=(100.0, 600.0, 25.0))
+def models(cutoff=100.0, T=300.0):
+    ax = viz.entropy_models(T=T, cutoff=cutoff)
+    ax.set_ylim(0, 45)
+
+# %% [markdown]
+# **Question.** Far below $\tilde\nu_0$, which model gives the smallest entropy? What does that mean
+# for a complex, which has more soft modes than its parts?
+
+# %% [markdown] answer
+# Truhlar's: every soft mode keeps the entropy of a mode at $\tilde\nu_0$. A complex loses the most
+# entropy with this model and comes out least stable; with the harmonic model it comes out most
+# stable. Above about $2\tilde\nu_0$ all models agree.
+
+# %% [markdown]
+# ## Stiff and soft complexes
+#
+# Before the repairs go back to the host, try them on two simple complexes. Two nonlinear
+# molecules have $2\times 6$ translations and rotations; their complex has 6. The six lost motions
+# become six new vibrations of the molecules against each other.
+#
+# `tl.dock(a, b)` searches for a low-energy arrangement of two molecules: it optimises a few dozen
+# random placements and returns the best one. The pair is then optimised and its frequencies are
+# computed as usual. First formic acid, held by two hydrogen bonds:
+
+# %%
+acid = tl.Molecule.from_smiles("OC=O", name="formic acid")
+acid_result = tl.optfreq(acid)
+acid_dimer_result = tl.optfreq(tl.dock(acid_result, acid_result))
+print("six lowest modes of the dimer / cm⁻¹:", np.round(acid_dimer_result.frequencies[:6]))
+
+# %% [markdown]
+# Then benzene and hexafluorobenzene, two flat rings that stack on each other:
+
+# %%
+benzene_result = tl.optfreq(tl.Molecule.from_smiles("c1ccccc1", name="benzene"))
+c6f6_result = tl.optfreq(tl.Molecule.from_smiles("Fc1c(F)c(F)c(F)c(F)c1F", name="hexafluorobenzene"))
+stack_result = tl.optfreq(tl.dock(benzene_result, c6f6_result))
+print("six lowest modes of the stack / cm⁻¹:", np.round(stack_result.frequencies[:6]))
+viz.view(stack_result, mode=0)
+
+# %% [markdown]
+# The rings slide and turn on each other almost freely. All wavenumbers are positive, so the
+# structure is a minimum. A negative number in this list would stand for an imaginary
+# wavenumber: the energy then falls along the mode, and the structure is a saddle point (Part 8).
+#
+# The lowest mode lies at 6 cm⁻¹. Estimate its harmonic entropy with the result of your hunt:
+# 15.1 J/(mol K) at 92 cm⁻¹, and 5.8 J/(mol K) more for every halving of the wavenumber.
+
+# %%
+my_estimate = None  # J/(mol K)
+S_softest = thermo.oscillator_entropy(stack_result.frequencies[0], T) * N_A
+tl.estimate("entropy of the 6 1/cm mode", my_estimate, S_softest, "J/(mol K)")
+
+# %% [markdown] answer: How to estimate it
+# From 92 to 6 cm⁻¹ the wavenumber is halved about four times (92, 46, 23, 11.5, 5.75), so
+# $S \approx 15.1 + 4 \times 5.8 = 38$ J/(mol K): almost the rotational entropy of water, in one
+# mode.
+
+# %% [markdown]
+# ### Exercise: Does the complex exist?
+#
+# The function `association` sets up the reaction A + B → AB with the model `vib` at the
+# temperature `T`. Compute the association free energy of both complexes with Grimme's model,
+# `vib="grimme"`. The harmonic lines are written out.
+
+# %%
+def association(a, b, ab, vib="harmonic", T=298.15):
+    """Reaction A + B -> AB with the vibrational model vib at the temperature T."""
+    a_thermo = tl.thermochemistry(a, vib=vib, T=T)
+    b_thermo = tl.thermochemistry(b, vib=vib, T=T)
+    ab_thermo = tl.thermochemistry(ab, vib=vib, T=T)
+    return tl.Reaction("A + B -> AB", {"A": a_thermo, "B": b_thermo, "AB": ab_thermo})
+
+
+acid_harmonic = association(acid_result, acid_result, acid_dimer_result)
+stack_harmonic = association(benzene_result, c6f6_result, stack_result)
+# HINT: Copy the two harmonic lines and add the model as the last input of `association`.
+# HINT: The model is written `vib="grimme"`, with a comma in front of it.
+acid_grimme = association(acid_result, acid_result, acid_dimer_result, vib="grimme")  # BLANK
+stack_grimme = association(benzene_result, c6f6_result, stack_result, vib="grimme")  # BLANK
+
+print(f"formic acid: ΔG = {acid_harmonic.dG:5.1f} kJ/mol (harmonic), {acid_grimme.dG:5.1f} kJ/mol (Grimme)")
+print(f"ring stack:  ΔG = {stack_harmonic.dG:5.1f} kJ/mol (harmonic), {stack_grimme.dG:5.1f} kJ/mol (Grimme)")
+
+# %% [markdown]
+# For formic acid the model changes $\Delta G$ by 1 kJ/mol: the six new modes of the dimer are
+# stiff. For the two rings it changes $\Delta G$ by 13 kJ/mol, more than two powers of ten in $K$,
+# and turns the sign: at 298 K and 1 bar the harmonic model says that the complex forms,
+# Grimme's model that it does not.
+#
+# The next cell draws $\Delta G$ against $T$ for the three models; you do not need to
+# understand its code.
+
+# %%
+temperatures = np.linspace(150, 400, 21)  # K
+fig, ax = plt.subplots(figsize=(5.5, 3.4), layout="constrained")
+for model in ["harmonic", "grimme", "truhlar"]:
+    dG = [association(benzene_result, c6f6_result, stack_result, vib=model, T=t).dG for t in temperatures]
+    ax.plot(temperatures, dG, label=model)
+ax.axhline(0, color="0.5", lw=0.8)
+ax.set_xlabel("T / K")
+ax.set_ylabel("ΔG / kJ mol$^{-1}$")
+ax.legend(frameon=False);
+
+# %% [markdown]
+# **Question.** Up to which temperature is the complex stable at 1 bar?
+
+# %% [markdown] answer
+# It depends on the model: up to about 350 K with harmonic vibrations, 225 K with Grimme's model,
+# 185 K with Truhlar's. In between, the treatment of a few soft modes decides whether the complex
+# exists.
+
+# %% [markdown]
+# ## Back to the host
+#
+# ### Exercise: The repair
+#
+# Recompute the host-guest complex with the two repairs, using your function `host_guest`, and
+# compare again with the lecture (thermal contribution +59 kJ/mol) and the measurement
+# ($\Delta G = -21$ kJ/mol).
+
+# %%
+# HINT: `host_guest` takes the name of the model: `"grimme"` or `"truhlar"`.
+# HINT: The lines are `hg_grimme = host_guest("grimme")` and the same with `"truhlar"`.
+hg_grimme = host_guest("grimme")  # BLANK
+hg_truhlar = host_guest("truhlar")  # BLANK
+
+for name, reaction in [("harmonic", hg_harmonic), ("grimme", hg_grimme), ("truhlar", hg_truhlar)]:
+    print(f"{name:9s} thermal contribution {reaction.dG - reaction.dE:5.1f} kJ/mol, ΔG = {reaction.dG:5.1f} kJ/mol")
+
+# %% [markdown]
+# The repaired thermal contribution agrees with the lecture. But $\Delta G$ is now further from the
+# measurement than before.
+#
+# **Question.** Why does a better model give a worse result?
+
+# %% [markdown] answer
+# Because the second culprit is still there: the binding energy is 22 kJ/mol too weak. The harmonic
+# model looked better because its error of 11 kJ/mol cancelled half of that error: the right
+# direction for the wrong reason.
+
+# %% [markdown]
+# The second culprit needs a better electronic structure method and solvation model, too expensive
+# for this workshop. The lecture has the result: −81 kJ/mol. Put it together with your thermal
+# contribution:
+
+# %%
+dG_repaired = -81 + (hg_grimme.dG - hg_grimme.dE)
+print(f"both repaired: ΔG = {dG_repaired:.1f} kJ/mol, measured -21 kJ/mol")
+
+# %% [markdown]
+# Case closed: two errors, two repairs. One caution remains. The lecture's thermal contribution was
+# calculated with a repair of the same kind as Grimme's, so the agreement at +59 does not prove
+# that model right, and Truhlar's differs by 4 kJ/mol. Part 4 tests Grimme's model against a
+# measured entropy.
 
 # %%
 tl.budget.add(
-    "soft modes of a host-guest complex: harmonic instead of quasi-RRHO (Grimme)", thermal_harmonic - thermal_grimme,
-    "bromobenzene in CBPQT(4+)", "18 modes below 100 1/cm",
-    part=3,
+    "soft modes: harmonic instead of quasi-RRHO (Grimme)", hg_harmonic.dG - hg_grimme.dG,
+    "bromobenzene in CBPQT(4+)", part=3,
 )
-tl.budget.table()
-
-# %% [markdown]
-# ## Exercise · Your own complex (optional)
-#
-# Choose a molecule, dock two copies of it, and determine the association free
-# energy with all three models. Suggestions: water (`O`), methanol (`CO`), ammonia
-# (`N`), acetic acid (`CC(=O)O`). Change the first line for another molecule and
-# `my_T` for another temperature; pass `T=my_T` to each call of `association`, so
-# that the reactions are evaluated at this temperature.
-#
-# - How many modes of the dimer lie below 100 cm⁻¹?
-# - How large is the spread between the models compared with 5.7 kJ/mol?
-# - Is the complex stable at 1 bar and 298 K according to your calculation? At which temperature does $\Delta G$ change sign?
-
-# %%
-my_smiles = "O"  # water
-my_T = 298.15  # K
-
-my_molecule = tl.Molecule.from_smiles(my_smiles)
-# HINT: Follow the cell for benzene: `tl.optfreq`, then `tl.dock` with the result twice, then `tl.optfreq` of the pair.
-# HINT: The three reactions follow the exercise on the benzene dimer, each with `T=my_T` as a further option.
-my_result = tl.optfreq(my_molecule)  # BLANK
-my_pair = tl.dock(my_result, my_result)  # BLANK
-my_dimer_result = tl.optfreq(my_pair)  # BLANK
-my_harmonic = association(my_result, my_dimer_result, T=my_T)  # BLANK
-my_grimme = association(my_result, my_dimer_result, vib="grimme", T=my_T)  # BLANK
-my_truhlar = association(my_result, my_dimer_result, vib="truhlar", T=my_T)  # BLANK
-
-print("six lowest modes of the dimer / cm⁻¹:", np.round(my_dimer_result.frequencies[:6]))
-print(f"T = {my_T:.0f} K")
-print(f"harmonic: ΔG = {my_harmonic.dG:.1f} kJ/mol")
-print(f"grimme:   ΔG = {my_grimme.dG:.1f} kJ/mol")
-print(f"truhlar:  ΔG = {my_truhlar.dG:.1f} kJ/mol")
-viz.view(my_dimer_result)
-
-# %% [markdown] answer
-# The answers depend on the molecule; for water, the default: the lowest mode of the
-# dimer lies at about 120 cm⁻¹, none below 100 cm⁻¹, and the three models agree
-# within 0.2 kJ/mol. $\Delta G \approx +12$ kJ/mol, so the dimer is not stable at
-# 1 bar and 298 K; with $\Delta H \approx -14$ kJ/mol and
-# $\Delta S \approx -88$ J/(mol K), $\Delta G$ changes sign near 165 K.
+tl.budget.add(
+    "soft modes: Truhlar instead of Grimme", hg_truhlar.dG - hg_grimme.dG,
+    "bromobenzene in CBPQT(4+)", part=3,
+)
+tl.budget.plot();
 
 # %% [markdown]
 # ## The free energy printed by the program (optional)
 #
-# Programs print a free energy of their own: one model, with defaults chosen by the
-# program. xtb is an example. Every `tl.optfreq` result carries further output of
-# the program in the dictionary `extra`; under the key `"program_thermo"` it holds
-# xtb's own thermochemistry, again a dictionary.
+# Programs print a free energy of their own, with one model and defaults chosen by the program.
+# Every `tl.optfreq` result keeps the program's own thermochemistry in
+# `.extra["program_thermo"]`. For xtb and the ring stack:
 
 # %%
-toluene = tl.Molecule.from_smiles("Cc1ccccc1", name="toluene")
-toluene_result = tl.optfreq(toluene)
-print("lowest modes / cm⁻¹:", np.round(toluene_result.frequencies[:3], 1))
-toluene_program = toluene_result.extra["program_thermo"]
-toluene_program
+stack_result.extra["program_thermo"]
 
 # %% [markdown]
-# ### Exercise · Reproduce the program's value
+# ### Exercise: Reproduce the program's value (optional)
 #
-# Reproduce xtb's $G - N\varepsilon_\text{el}$ for toluene from the wavenumbers
-# (`.G_thermal` of a thermochemistry). The dictionary above names the pressure and
-# the model. Compute it once with the program's $\tilde\nu_0$ and once with
-# $\tilde\nu_0 = 100$ cm⁻¹. The harmonic value at 1 bar and the program's value are
-# written out.
+# Reproduce xtb's $G - N\varepsilon_\text{el}$ (`.G_thermal`) from the wavenumbers: with the
+# pressure and the model that the program names. `p=` takes the pressure in Pa, `cutoff=` the
+# wavenumber $\tilde\nu_0$.
 
 # %%
-xtb_G_thermal = toluene_program["G - E / Eh"] * HARTREE_KJ_PER_MOL  # kJ/mol
-toluene_harmonic = tl.thermochemistry(toluene_result)  # harmonic, 1 bar
+xtb_G_thermal = stack_result.extra["program_thermo"]["G - E / Eh"] * HARTREE_KJ_PER_MOL  # kJ/mol
+stack_thermo = tl.thermochemistry(stack_result)  # harmonic, 1 bar
 
-# HINT: `tl.thermochemistry` accepts `p=` (in Pa), `vib=` and `cutoff=` ($\nu_0$ in cm⁻¹). Take the values from the dictionary.
-# HINT: The pressure is `101325.0` Pa, the model `vib="grimme"` with `cutoff=50.0`. The second line differs only in the cutoff.
-toluene_xtb_model = tl.thermochemistry(toluene_result, p=101325.0, vib="grimme", cutoff=50.0)  # BLANK
-toluene_cutoff100 = tl.thermochemistry(toluene_result, p=101325.0, vib="grimme", cutoff=100.0)  # BLANK
+# HINT: The program names the pressure, 101325 Pa, and Grimme's model with 50 1/cm.
+# HINT: The options are `p=101325.0`, `vib="grimme"` and `cutoff=50.0`.
+stack_xtb_model = tl.thermochemistry(stack_result, p=101325.0, vib="grimme", cutoff=50.0)  # BLANK
 
-print(f"harmonic, 1 bar:          G - Nε_el = {toluene_harmonic.G_thermal:.2f} kJ/mol")
-print(f"Grimme, 50 cm⁻¹, 1 atm:   G - Nε_el = {toluene_xtb_model.G_thermal:.2f} kJ/mol")
-print(f"Grimme, 100 cm⁻¹, 1 atm:  G - Nε_el = {toluene_cutoff100.G_thermal:.2f} kJ/mol")
-print(f"xtb:                      G - Nε_el = {xtb_G_thermal:.2f} kJ/mol")
+print(f"harmonic, 1 bar:        G - Nε_el = {stack_thermo.G_thermal:.2f} kJ/mol")
+print(f"Grimme, 50 cm⁻¹, 1 atm: G - Nε_el = {stack_xtb_model.G_thermal:.2f} kJ/mol")
+print(f"xtb:                    G - Nε_el = {xtb_G_thermal:.2f} kJ/mol")
 
 # %% [markdown]
-# **Questions.** How far is the program's value from the harmonic one at 1 bar? Why
-# does $\tilde\nu_0$ hardly matter for toluene?
-
-# %% [markdown] answer
-# xtb reports at 1 atm and applies Grimme's interpolation with
-# $\tilde\nu_0 = 50$ cm⁻¹ without being asked: about 3 kJ/mol away from the harmonic
-# value, because of one methyl torsion at 13 cm⁻¹. This torsion lies far below both
-# 50 and 100 cm⁻¹, so its weight $w$ is close to zero for either value. The
-# remaining 0.03 kJ/mol come from the moment of inertia that caps the rotor. Other
-# programs use other models or parameters by default; their output or documentation
-# says which. A free energy copied from one output and compared with one from
-# another program mixes two models.
+# xtb applies this model without being asked. A free energy copied from one program and compared
+# with one from another mixes two models.
 
 # %% [markdown]
 # ## What to take away
 #
-# - The vibrational entropy lives in the soft modes; the harmonic value diverges as $\tilde\nu \to 0$.
-# - Association turns six translations and rotations into six vibrations. Their softness decides whether the harmonic model is good (hydrogen-bonded dimer) or off by 10 kJ/mol (dispersion-bound dimer).
-# - Quasi-RRHO models cap the entropy of soft modes and make $G$ robust against their wavenumbers. Model and $\tilde\nu_0$ belong to the reported result.
-# - Imaginary modes signal a saddle point. Check for them before trusting any number.
-# - The free energy a program prints is one model with its own defaults. Recompute it from the wavenumbers under assumptions you state.
+# - Split a wrong result into contributions and test each against a reference. Two errors can cancel; repairing one can move the result away from the measurement.
+# - The vibrational entropy lives in the soft modes: every halving of a soft wavenumber adds $N k_\mathrm{B}\ln 2$.
+# - Association turns six translations and rotations into six vibrations. If they are soft, the model of a few modes can decide whether a complex exists.
+# - The repairs limit the entropy of soft modes. The model and its $\tilde\nu_0$ belong to the reported result.
 #
-# **To discuss.** The quasi-RRHO models replace a soft vibration by "something like
-# a rotor" without asking what the motion is. For which soft modes could you do
-# better by modelling the motion explicitly? Part 4 does this for a methyl group.
+# The repairs replace a soft vibration by "something like a rotor" without asking what the motion
+# is. Part 4 models one such motion explicitly.
 
 # %% [markdown]
 # ## Going further (open)
 #
-# - **Build your own repair.** Write a function that returns the entropy of a mode in a model of your design (another switching function, a different cap for the moment of inertia, a cutoff that depends on temperature) and apply it to the benzene dimer with `thermo.oscillator_entropy`, `thermo.free_rotor_entropy` and the wavenumbers in `benzene_dimer_result.frequencies`. What would you have to know to decide which model is right?
-# - **Where does the dimer exist?** Find the temperature at which $\Delta G$ of the benzene dimer changes sign at 1 bar, and at $10^{-3}$ bar. Under which conditions can such complexes be observed at all?
-# - **A larger complex.** Dock a pair such as benzene and hexafluorobenzene (`Fc1c(F)c(F)c(F)c(F)c1F`), or the base pair adenine–thymine (`Nc1ncnc2[nH]cnc12`, `Cc1c[nH]c(=O)[nH]c1=O`); set up the reaction A + B → C as in `host_guest`. How many soft modes appear, how large is the spread between the models, and does `dock` find the arrangement you expect? Increase `number=` and see whether the result changes.
-# - **Dimers of acids.** Compare formic, acetic (`CC(=O)O`) and benzoic acid (`OC(=O)c1ccccc1`) dimers. The binding energies are similar; are the free energies?
+# - **Your own complex.** Dock two copies of water (`O`), methanol (`CO`) or acetic acid (`CC(=O)O`) and compute $\Delta G$ of the association with the three models. How many modes lie below 100 cm⁻¹, and at which temperature does $\Delta G$ change sign?
+# - **Build your own repair.** Write a function for the entropy of a mode in a model of your design (another switching function, another cap for the moment of inertia) with `thermo.oscillator_entropy` and `thermo.free_rotor_entropy`, and apply it to the ring stack. What would you have to know to decide which model is right?
+# - **Uncertain wavenumbers.** Multiply the modes of the ring stack below 100 cm⁻¹ by 0.7 and by 1.3 (`nu = stack_result.frequencies.copy()`, then `tl.thermochemistry(stack_result, frequencies=nu, vib=...)`). Which model reacts most? Which model reacts most when you change `cutoff=` instead?
+# - **Two benzene molecules.** Dock two benzene molecules and look at the lowest wavenumber. What does `tl.thermochemistry` report, and what does that do to $\Delta G$?
 
 # %% [markdown] answer: Notes on these questions
-# Deciding between the models needs the true level structure of the soft motions,
-# that is the anharmonic potential along them (Part 4 does this for one rotor) or
-# sampling by molecular dynamics. The benzene dimer is bound in $\Delta G$ only at
-# low temperature and is observed in cold molecular beams. For larger partners the
-# docking search is a sample: several runs with larger `number` are needed before a
-# "lowest" structure can be trusted.
+# Water: the lowest mode of the dimer lies near 120 cm⁻¹, the models agree, and $\Delta G$ changes
+# sign near 165 K. Deciding between the repairs needs the true levels of the soft motions: the
+# potential along them (Part 4 for one rotor) or sampling by molecular dynamics. Uncertain
+# wavenumbers move the harmonic $\Delta G$ most; the cutoff moves Truhlar's most. The benzene
+# dimer ends with an imaginary mode of a few cm⁻¹: the surface is flat, and the sign is numerical
+# noise. The mode is left out, which raises $\Delta G$ by up to 8 kJ/mol. For larger partners the docking search is a sample; several runs
+# with larger `number` are needed before a "lowest" structure can be trusted.

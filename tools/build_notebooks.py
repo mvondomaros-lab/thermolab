@@ -12,16 +12,16 @@ Source format: Python files with ``# %%`` code cells and ``# %% [markdown]``
 text cells (lines prefixed with ``# ``).
 
 Exercises
-    A heading ``### Exercise · Title`` opens an exercise. The build numbers the
-    exercises of a part in order and writes ``### Exercise 1.3 · Title``. The
+    A heading ``### Exercise: Title`` opens an exercise. The build numbers the
+    exercises of a part in order and writes ``### Exercise 1.3: Title``. The
     next code cell with exercise markers is the exercise cell; each exercise has
     exactly one. In the exercise cell:
 
     * ``# BEGIN SOLUTION`` ... ``# END SOLUTION``: the student version shows one
-      line ``...  # TODO (exercise 1.3)`` instead (and, above it, the names
+      line ``...  # TODO`` instead (and, above it, the names
       that later cells expect from it);
     * ``name = expression  # BLANK``: the student version shows
-      ``name = ...  # TODO (exercise 1.3)``;
+      ``name = ...  # TODO``;
     * ``# HINT: text``: one hint per line, in the order in which they are shown.
       Hints name the idea, the function or the first step, never the code.
       They are markdown: code in backticks, math in ``$...$``.
@@ -39,8 +39,8 @@ Cell flags (after the cell marker)
 
 The build stops with an error if an exercise has no exercise cell or no hint,
 if exercise markers appear outside an exercise, if an explicit number in a
-heading is wrong, or if a heading starts with a number (section numbers can be
-mistaken for exercise numbers).
+heading is wrong, if a heading starts with a number (section numbers can be
+mistaken for exercise numbers) or contains a centre dot.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ HINT = re.compile(r"^[ \t]*# HINT: (.*)\n?", re.MULTILINE)
 BLANK = re.compile(r"^([ \t]*)(.*?)[ \t]*# BLANK[ \t]*$", re.MULTILINE)
 ASSIGNMENT = re.compile(r"^([A-Za-z_][\w.\[\]\"', ]*?)\s*=(?!=)\s*\S")
 HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*$", re.MULTILINE)
-EXERCISE = re.compile(r"^Exercise(?:\s+(\d+)\.(\d+))?\s*·\s*(.+)$")
+EXERCISE = re.compile(r"^Exercise(?:\s+(\d+)\.(\d+))?\s*:\s*(.+)$")
 MARKERS = ("# BEGIN SOLUTION", "# END SOLUTION", "# HINT:", "# BLANK")
 
 
@@ -133,9 +133,9 @@ def solved(source: str) -> str:
     return re.sub(r"^[ \t]*# (BEGIN|END) SOLUTION[ \t]*\n?", "", source, flags=re.MULTILINE)
 
 
-def student(source: str, key: str, following: str) -> str:
+def student(source: str, following: str) -> str:
     """The student version of an exercise cell."""
-    todo = f"...  # TODO (exercise {key})"
+    todo = "...  # TODO"
     source = HINT.sub("", source)
 
     def blank(match):
@@ -218,6 +218,8 @@ def build(path: Path) -> dict[str, dict]:
             def heading(match):
                 nonlocal current
                 hashes, text = match.group(1), match.group(2)
+                if "·" in text:
+                    fail(f"heading {text!r} contains a centre dot; use a colon")
                 exercise = EXERCISE.match(text)
                 if exercise is None:
                     if re.match(r"\d", text):
@@ -230,7 +232,7 @@ def build(path: Path) -> dict[str, dict]:
                     fail(f"heading {text!r} should carry the number {key}")
                 current = Exercise(key, exercise.group(3).strip())
                 exercises.append(current)
-                return f"{hashes} Exercise {key} · {current.title}"
+                return f"{hashes} Exercise {key}: {current.title}"
 
             source = HEADING.sub(heading, source)
             if cell.answer is not None:
@@ -252,7 +254,7 @@ def build(path: Path) -> dict[str, dict]:
 
         if current is None:
             fail(
-                f"exercise markers outside an exercise (no '### Exercise · Title' above):\n{cell.source[:300]}"
+                f"exercise markers outside an exercise (no '### Exercise: Title' above):\n{cell.source[:300]}"
             )
         if not imported:
             fail("an exercise comes before 'import thermolab as tl'")
@@ -266,7 +268,7 @@ def build(path: Path) -> dict[str, dict]:
         current.solution = solved(cell.source).strip("\n")
         following = "\n".join(c.source for c in parsed[position + 1 :] if c.kind == "code")
         try:
-            text = student(cell.source, current.key, following)
+            text = student(cell.source, following)
         except BuildError as error:
             fail(f"exercise {current.key}: {error}")
         leftovers = [m for m in MARKERS if m in text]

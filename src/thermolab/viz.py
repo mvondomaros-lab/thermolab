@@ -17,11 +17,14 @@ COLORS = {
     "rotation": "#66CCEE",
     "vibration": "#228833",
     "electronic": "#BBBBBB",
+    "electronic energy": "#BBBBBB",
+    "zero-point energy": "#117733",
     "electronic degeneracy": "#BBBBBB",
     "pV": "#CCBB44",
     "hindered rotor": "#EE6677",
     "free rotor": "#AA3377",
 }
+WRAPPED = {r: r.replace(" ", "\n") for r in COLORS if " " in r}  # two lines below an axis
 MODEL_COLORS = {
     "harmonic": "#228833",
     "free rotor": "#AA3377",
@@ -81,6 +84,83 @@ def view_frames(structures, width: int = 420, height: int = 320, interval: int =
     viewer.show()
 
 
+# --------------------------------------------------------------------- sliders
+
+
+def sliders(**controls):
+    """Sliders for a function that prints, draws a matplotlib figure or shows a 3D view::
+
+        @viz.sliders(T=(100, 2000, 50))
+        def explore(T=300): ...
+
+    As ``ipywidgets.interact``, but the new picture replaces the old one in place:
+    nothing is cleared in between, so the picture does not flicker. A list of
+    numbers gives a slider with these positions, a list of texts a menu.
+    """
+
+    def decorate(function):
+        import contextlib
+        import html
+        import inspect
+        import io
+
+        import ipywidgets
+        import matplotlib.pyplot as plt
+        from IPython.display import display
+        from IPython.utils.capture import capture_output
+
+        defaults = inspect.signature(function).parameters
+        widgets = {}
+        for name, control in controls.items():
+            start = defaults[name].default
+            if isinstance(control, list) and all(isinstance(v, (int, float)) for v in control):
+                widgets[name] = ipywidgets.SelectionSlider(options=control, value=start)
+            else:
+                widgets[name] = ipywidgets.interactive.widget_from_abbrev(control, start)
+        for widget in widgets.values():
+            widget.style.description_width = "initial"
+            if hasattr(widget, "continuous_update"):
+                widget.layout.width = "420px"
+        for name, widget in widgets.items():
+            widget.description = name
+        text = ipywidgets.HTML()
+        picture = ipywidgets.Image(format="png")
+        other = ipywidgets.Output()
+
+        def update(_=None):
+            before = set(plt.get_fignums())
+            printed = io.StringIO()
+            with (
+                contextlib.redirect_stdout(printed),
+                capture_output(stdout=False, stderr=False) as shown,
+            ):
+                function(**{name: widget.value for name, widget in widgets.items()})
+            text.value = f"<pre>{html.escape(printed.getvalue())}</pre>" if printed.tell() else ""
+            new = [n for n in plt.get_fignums() if n not in before]
+            if new:
+                figure, buffer = plt.figure(new[-1]), io.BytesIO()
+                figure.savefig(buffer, format="png", dpi=160)
+                picture.layout.width = f"{figure.get_figwidth() * 100:.0f}px"
+                picture.value = buffer.getvalue()
+                for number in new:
+                    plt.close(number)
+            if shown.outputs:
+                other.layout.min_height = "330px"  # keeps the page still while a 3D view loads
+                other.outputs = tuple(
+                    {"output_type": "display_data", "data": o.data, "metadata": o.metadata or {}}
+                    for o in shown.outputs
+                )
+
+        update()  # an error in the first call appears below the cell as usual
+        picture.layout.display = None if picture.value else "none"
+        for widget in widgets.values():
+            widget.observe(update, names="value")
+        display(ipywidgets.VBox([*widgets.values(), text, picture, other]))
+        return function
+
+    return decorate
+
+
 # ------------------------------------------------------------- thermochemistry
 
 
@@ -93,10 +173,11 @@ def _axes(ax, figsize=(6.4, 3.8)):
     return ax
 
 
-def contributions(*thermos, labels=None, quantity: str = "G", ax=None):
-    """Bars of the contributions to H, -TS or G (without the electronic energy).
+def contributions(*thermos, labels=None, quantity: str = "G", ax=None, electronic: bool = False):
+    """Bars of the contributions to H, S, -TS or G of molecules or reactions.
 
     Several results side by side show what a change of model or molecule does.
+    The electronic energy is left out unless ``electronic=True`` (useful for reactions).
     """
     column = {"H": "H / kJ/mol", "-TS": "-TS / kJ/mol", "G": "G / kJ/mol", "S": "S / J/(mol K)"}[
         quantity
@@ -110,10 +191,11 @@ def contributions(*thermos, labels=None, quantity: str = "G", ax=None):
     width = 0.8 / len(thermos)
     tables = [t.table(digits=None) for t in thermos]
     rows = []
+    hidden = ("total",) if electronic else ("total", "electronic energy")
     for table in tables:
-        rows += [r for r in table.index if r not in rows and r not in ("electronic energy", "total")]
-    if several:  # rows that are zero for every result only take room
-        rows = [r for r in rows if any(abs(table[column].get(r, 0.0)) > 1e-9 for table in tables)]
+        rows += [r for r in table.index if r not in rows and r not in hidden]
+    # rows that are zero for every result only take room
+    rows = [r for r in rows if any(abs(table[column].get(r, 0.0)) > 1e-9 for table in tables)]
     positions, names = [], []
     for k, (table, label) in enumerate(zip(tables, labels)):
         values = [table[column].get(r, 0.0) for r in rows]
@@ -123,14 +205,17 @@ def contributions(*thermos, labels=None, quantity: str = "G", ax=None):
         positions += list(x)
         names += [label] * len(rows)
     ax.axhline(0, color="k", lw=0.8)
-    ax.set_xticks(np.arange(len(rows)), rows)
+    ax.set_xticks(np.arange(len(rows)), [WRAPPED.get(r, r) for r in rows])
     pad = 4
     if several:  # one label below each bar, the contribution below them
         size = 8
         ax.xaxis.remove_overlapping_locs = False  # the middle bar sits on the major tick
         ax.set_xticks(positions, names, minor=True, rotation=90, fontsize=size)
         ax.tick_params(axis="x", which="minor", length=0, pad=3)
-        longest = max(TextPath((0, 0), str(n), prop=FontProperties(size=size)).get_extents().width for n in names)
+        longest = max(
+            TextPath((0, 0), str(n), prop=FontProperties(size=size)).get_extents().width
+            for n in names
+        )
         pad = 3 + longest + 6
     ax.tick_params(axis="x", which="major", length=0, pad=pad)
     ax.set_ylabel(column.replace(" / ", " contribution / "))
