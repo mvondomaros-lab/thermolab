@@ -141,8 +141,8 @@ def autoprotolysis(cation, anion, water, n, cpcmx):
     """ΔG in kJ/mol of (2 + 2n) H2O -> H3O+(H2O)n + OH-(H2O)n; the 2n cluster waters come from the liquid."""
     G_products = G_solution(cation, cpcmx) + G_solution(anion, cpcmx)
     G_water = G_solution(water, cpcmx)  # one water molecule
-    # HINT: The reactants are 2 + 2n water molecules, each with the free energy G_water.
-    # HINT: ΔG is products minus reactants, minus 2n times liquid (the formula above the exercise).
+    # HINT: The reactants are $2 + 2n$ water molecules, each with the free energy `G_water`.
+    # HINT: $\Delta G$ is products minus reactants, minus $2n$ times liquid (the formula above the exercise).
     G_reactants = (2 + 2 * n) * G_water  # BLANK
     dG = G_products - G_reactants - 2 * n * liquid  # BLANK
     return dG

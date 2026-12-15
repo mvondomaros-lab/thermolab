@@ -16,7 +16,7 @@
 #
 # - NumPy, pandas for tables, and `interact` for sliders;
 # - ThermoLab as `tl`, with its modules `thermo` (formulas) and `viz` (pictures);
-# - the constants $k_\mathrm{B}$, $N_\mathrm{A}$, $R = N_\mathrm{A}k_\mathrm{B}$ and the Hartree in kJ/mol (table in Part 0).
+# - the constants $k_\mathrm{B}$, $N_\mathrm{A}$, $R = N_\mathrm{A}k_\mathrm{B}$ and the Hartree in kJ/mol (table at the end of Part 0).
 #
 # `T` is the temperature used throughout, 298.15 K.
 
@@ -59,8 +59,8 @@ for nu_example in [3000, 1000, 300, 100, 50, 20, 10]:
 # The lines for $U$ and $S$ at 40 cm⁻¹ are written out.
 
 # %%
-# HINT: G = U - T S. U_40 is in kJ/mol, S_40 in J/(mol K): divide T * S_40 by 1000.
-# HINT: The three lines for 20 cm⁻¹ follow the three lines for 40 cm⁻¹, with 20.0 instead of 40.0.
+# HINT: $G = U - TS$. `U_40` is in kJ/mol, `S_40` in J/(mol K): divide `T * S_40` by 1000.
+# HINT: The three lines for 20 cm⁻¹ follow the three lines for 40 cm⁻¹, with `20.0` instead of `40.0`.
 U_40 = thermo.oscillator_energy(40.0, T) * N_A / 1000  # kJ/mol
 S_40 = thermo.oscillator_entropy(40.0, T) * N_A  # J/(mol K)
 G_40 = U_40 - T * S_40 / 1000  # BLANK
@@ -212,8 +212,8 @@ viz.view(benzene_dimer_result)
 # The harmonic line is written out.
 
 # %%
-# HINT: Follow the cell for formic acid: the same function association, with benzene_result and benzene_dimer_result.
-# HINT: The model is chosen with vib="grimme" or vib="truhlar".
+# HINT: Follow the cell for formic acid: the same function `association`, with `benzene_result` and `benzene_dimer_result`.
+# HINT: The model is chosen with `vib="grimme"` or `vib="truhlar"`.
 benzene_harmonic = association(benzene_result, benzene_dimer_result)
 benzene_grimme = association(benzene_result, benzene_dimer_result, vib="grimme")  # BLANK
 benzene_truhlar = association(benzene_result, benzene_dimer_result, vib="truhlar")  # BLANK
@@ -296,8 +296,8 @@ viz.view(nh3_saddle, mode=0)
 displaced_coords = nh3_saddle.molecule.coords + 0.3 * nh3_saddle.modes[0]  # Å
 nh3_displaced = tl.Molecule(("N", "H", "H", "H"), displaced_coords, name="NH3")
 
-# HINT: Optimisation and frequencies: tl.optfreq, as for every molecule so far. The barrier is the energy of the saddle point minus that of the minimum.
-# HINT: The energies (.energy) are in Hartree; HARTREE_KJ_PER_MOL converts the difference to kJ/mol.
+# HINT: Optimisation and frequencies: `tl.optfreq`, as for every molecule so far. The barrier is the energy of the saddle point minus that of the minimum.
+# HINT: The energies (`.energy`) are in Hartree; `HARTREE_KJ_PER_MOL` converts the difference to kJ/mol.
 nh3_minimum = tl.optfreq(nh3_displaced)  # BLANK
 barrier_nh3 = (nh3_saddle.energy - nh3_minimum.energy) * HARTREE_KJ_PER_MOL  # BLANK
 
@@ -341,8 +341,8 @@ def cutoff_dependence(cutoff=100.0):
 # factors 0.7, 1.0 and 1.3.
 
 # %%
-# HINT: The dimer gets the scaled wavenumbers nu; the monomer stays as it is. Both use the model vib.
-# HINT: Dimer: tl.thermochemistry(benzene_dimer_result, ...) with frequencies=nu and vib=vib. Monomer: as in association, with benzene_result.
+# HINT: The dimer gets the scaled wavenumbers `nu`; the monomer stays as it is. Both use the model `vib`.
+# HINT: Dimer: `tl.thermochemistry(benzene_dimer_result, ...)` with `frequencies=nu` and `vib=vib`. Monomer: as in `association`, with `benzene_result`.
 def scaled_association(factor, vib):
     """ΔG (kJ/mol) of the benzene dimerisation with the dimer's modes below 100 cm⁻¹ multiplied by factor."""
     nu = benzene_dimer_result.frequencies.copy()  # a copy: the stored result stays unchanged
@@ -423,8 +423,8 @@ viz.view(complex_result)
 # energies, here the binding energy above. The harmonic lines are written out.
 
 # %%
-# HINT: In host_guest, guest and complex follow the line for the host, with guest_result and complex_result.
-# HINT: The thermal contributions follow thermal_harmonic, with hg_grimme and hg_truhlar.
+# HINT: In `host_guest`, guest and complex follow the line for the host, with `guest_result` and `complex_result`.
+# HINT: The thermal contributions follow `thermal_harmonic`, with `hg_grimme` and `hg_truhlar`.
 def host_guest(vib):
     """Reaction host + guest -> complex with the vibrational model vib."""
     host_thermo = tl.thermochemistry(host_result, vib=vib)
@@ -496,8 +496,8 @@ my_smiles = "O"  # water
 my_T = 298.15  # K
 
 my_molecule = tl.Molecule.from_smiles(my_smiles)
-# HINT: Follow the cell for benzene: tl.optfreq, then tl.dock with the result twice, then tl.optfreq of the pair.
-# HINT: The three reactions follow the exercise on the benzene dimer, each with T=my_T as a further option.
+# HINT: Follow the cell for benzene: `tl.optfreq`, then `tl.dock` with the result twice, then `tl.optfreq` of the pair.
+# HINT: The three reactions follow the exercise on the benzene dimer, each with `T=my_T` as a further option.
 my_result = tl.optfreq(my_molecule)  # BLANK
 my_pair = tl.dock(my_result, my_result)  # BLANK
 my_dimer_result = tl.optfreq(my_pair)  # BLANK
@@ -547,8 +547,8 @@ toluene_program
 xtb_G_thermal = toluene_program["G - E / Eh"] * HARTREE_KJ_PER_MOL  # kJ/mol
 toluene_harmonic = tl.thermochemistry(toluene_result)  # harmonic, 1 bar
 
-# HINT: tl.thermochemistry accepts p= (in Pa), vib= and cutoff= (ν₀ in cm⁻¹). Take the values from the dictionary.
-# HINT: The pressure is 101325.0 Pa, the model vib="grimme" with cutoff=50.0. The second line differs only in the cutoff.
+# HINT: `tl.thermochemistry` accepts `p=` (in Pa), `vib=` and `cutoff=` ($\nu_0$ in cm⁻¹). Take the values from the dictionary.
+# HINT: The pressure is `101325.0` Pa, the model `vib="grimme"` with `cutoff=50.0`. The second line differs only in the cutoff.
 toluene_xtb_model = tl.thermochemistry(toluene_result, p=101325.0, vib="grimme", cutoff=50.0)  # BLANK
 toluene_cutoff100 = tl.thermochemistry(toluene_result, p=101325.0, vib="grimme", cutoff=100.0)  # BLANK
 

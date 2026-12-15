@@ -101,31 +101,38 @@ def contributions(*thermos, labels=None, quantity: str = "G", ax=None):
     column = {"H": "H / kJ/mol", "-TS": "-TS / kJ/mol", "G": "G / kJ/mol", "S": "S / J/(mol K)"}[
         quantity
     ]
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+
     ax = _axes(ax)
     labels = labels or [t.name for t in thermos]
+    several = len(thermos) > 1
     width = 0.8 / len(thermos)
+    tables = [t.table(digits=None) for t in thermos]
     rows = []
-    for t in thermos:
-        table = t.table(digits=None).drop(index=["electronic energy", "total"])
-        rows += [r for r in table.index if r not in rows]
-    for k, (t, label) in enumerate(zip(thermos, labels)):
-        table = t.table(digits=None)
+    for table in tables:
+        rows += [r for r in table.index if r not in rows and r not in ("electronic energy", "total")]
+    if several:  # rows that are zero for every result only take room
+        rows = [r for r in rows if any(abs(table[column].get(r, 0.0)) > 1e-9 for table in tables)]
+    positions, names = [], []
+    for k, (table, label) in enumerate(zip(tables, labels)):
         values = [table[column].get(r, 0.0) for r in rows]
         x = np.arange(len(rows)) + (k - (len(thermos) - 1) / 2) * width
         colors = [COLORS.get(r, "#888888") for r in rows]
-        bars = ax.bar(
-            x, values, width * 0.92, color=colors, alpha=1 - 0.45 * k / max(len(thermos) - 1, 1)
-        )
-        if len(thermos) > 1:
-            for bar in bars:
-                ax.annotate(
-                    label, (bar.get_x() + bar.get_width() / 2, 0), xytext=(0, -3 if bar.get_height() > 0 else 3),
-                    textcoords="offset points", ha="center", va="top" if bar.get_height() > 0 else "bottom",
-                    rotation=90, fontsize=7,
-                )  # fmt: skip
+        ax.bar(x, values, width * 0.92, color=colors, alpha=1 - 0.45 * k / max(len(thermos) - 1, 1))
+        positions += list(x)
+        names += [label] * len(rows)
     ax.axhline(0, color="k", lw=0.8)
     ax.set_xticks(np.arange(len(rows)), rows)
-    ax.tick_params(axis="x", length=0, pad=30 if len(thermos) > 1 else 4)
+    pad = 4
+    if several:  # one label below each bar, the contribution below them
+        size = 8
+        ax.xaxis.remove_overlapping_locs = False  # the middle bar sits on the major tick
+        ax.set_xticks(positions, names, minor=True, rotation=90, fontsize=size)
+        ax.tick_params(axis="x", which="minor", length=0, pad=3)
+        longest = max(TextPath((0, 0), str(n), prop=FontProperties(size=size)).get_extents().width for n in names)
+        pad = 3 + longest + 6
+    ax.tick_params(axis="x", which="major", length=0, pad=pad)
     ax.set_ylabel(column.replace(" / ", " contribution / "))
     return ax
 

@@ -20,7 +20,7 @@
 #
 # - NumPy, and matplotlib (`plt`) for one plot;
 # - ThermoLab as `tl`; its modules `rotor` (bonds and torsions), `thermo` (the formulas of the contributions) and `viz` (3D views);
-# - the constants $N_\mathrm{A}$, $R$ and the Hartree in kJ/mol (table in Part 0).
+# - the constants $N_\mathrm{A}$, $R$ and the Hartree in kJ/mol (table at the end of Part 0).
 
 # %%
 import matplotlib.pyplot as plt
@@ -120,7 +120,7 @@ tl.budget.add("saddle point instead of the minimum", dG_saddle, "acetic acid dim
 #
 # Glycine exists as a zwitterion, ⁺H₃N–CH₂–COO⁻, in water. In SMILES, atoms in
 # square brackets carry exactly the hydrogen atoms and the charge written inside:
-# `[NH3+]` is an NH₃⁺ group, `[O-]` an O⁻ (SMILES table in Part 0). Optimise the
+# `[NH3+]` is an NH₃⁺ group, `[O-]` an O⁻ (box *SMILES* at the end of Part 0). Optimise the
 # zwitterion in the gas phase and in the continuum model of water (Part 6):
 
 # %%
@@ -183,8 +183,8 @@ def check(label, result, start):
     """Print a short diagnosis of a calculation result and the structure it started from."""
     nu = result.frequencies
     n_imaginary = np.sum(nu < 0)
-    # HINT: n_soft counts like n_imaginary, with the two conditions "above 0" and "below 100" joined by & as in the text.
-    # HINT: For the bonds, call bond_changes as in the glycine cell: the starting structure first, then the molecule of the result, result.molecule.
+    # HINT: `n_soft` counts like `n_imaginary`, with the two conditions "above 0" and "below 100" joined by `&` as in the text.
+    # HINT: For the bonds, call `bond_changes` as in the glycine cell: the starting structure first, then the molecule of the result, `result.molecule`.
     n_soft = np.sum((nu > 0) & (nu < 100))  # BLANK
     lost, gained = bond_changes(start, result.molecule)  # BLANK
 
@@ -256,8 +256,8 @@ benzene_result = tl.optfreq(benzene)
 
 for number in (1, 2, 4, 8, 32):
     benzene_e1 = binding_energy(benzene_result, number, seed=1)
-    # HINT: The two lines follow the line for benzene_e1; only the seed changes.
-    # HINT: Compare with the loop for formic acid: the second line uses seed=2, the third seed=3.
+    # HINT: The two lines follow the line for `benzene_e1`; only the seed changes.
+    # HINT: Compare with the loop for formic acid: the second line uses `seed=2`, the third `seed=3`.
     benzene_e2 = binding_energy(benzene_result, number, seed=2)  # BLANK
     benzene_e3 = binding_energy(benzene_result, number, seed=3)  # BLANK
     print(f"placements: {number:2d}, seeds 1, 2, 3: {benzene_e1:6.1f} {benzene_e2:6.1f} {benzene_e3:6.1f} kJ/mol")
@@ -348,8 +348,8 @@ print(f"conformational entropy of the ensemble: {S_conf_chloro:.1f} J/(mol K)")
 # should get 33.2 J/(mol K) for the hindered rotor.
 
 # %%
-# HINT: Each line follows its pattern in the list above the cell. The values of this torsion are nu_torsion, barrier_J (in J per molecule), torsion_inertia and T.
-# HINT: thermo.grimme_entropy takes nu_torsion and T as in the first line. The two rotors return a contribution: write .S after the closing parenthesis, then * N_A; the last value is fold=1 or sigma=1.
+# HINT: Each line follows its pattern in the list above the cell. The values of this torsion are `nu_torsion`, `barrier_J` (in J per molecule), `torsion_inertia` and `T`.
+# HINT: `thermo.grimme_entropy` takes `nu_torsion` and `T` as in the first line. The two rotors return a contribution: write `.S` after the closing parenthesis, then `* N_A`; the last value is `fold=1` or `sigma=1`.
 S_harmonic = thermo.oscillator_entropy(nu_torsion, T) * N_A
 S_grimme = thermo.grimme_entropy(nu_torsion, T) * N_A  # BLANK
 S_hindered = thermo.hindered_rotor(barrier_J, torsion_inertia, T, fold=1).S * N_A  # BLANK

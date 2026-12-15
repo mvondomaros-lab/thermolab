@@ -1,9 +1,10 @@
 """Execute notebooks and report their run time.
 
-    python tools/run_notebooks.py /path/to/solutions [part ...]
+    python tools/run_notebooks.py [folder] [part ...]
 
-The student notebooks contain unfinished exercises and stop at the first one;
-run the solved notebooks in ``solutions`` instead (``pixi run test-notebooks``).
+The default folder is ``build/solutions``: the solved notebooks that ``pixi run
+build`` writes for this test (``pixi run test-notebooks`` builds and runs
+them). The student notebooks contain unfinished exercises and stop at the first one.
 
 Each notebook runs in a process of its own with a time limit, and is tried a
 second time if it does not finish: kernels occasionally stall on busy machines.
@@ -35,9 +36,10 @@ def run_one(path: Path) -> int:
         notebook, timeout=CELL_LIMIT, startup_timeout=90, kernel_name="python3",
         resources={"metadata": {"path": str(path.parent)}},
     )  # fmt: skip
-    # With ipykernel 7 the reply to a cell is occasionally lost, most often for
-    # cells that create widgets; those finish in a second, so do not wait long.
-    client.timeout_func = lambda cell: 30 if "interact" in cell.source else CELL_LIMIT
+    # After a widget cell, nbclient sometimes reads the reply of the kernel only
+    # when its own time limit is reached, although the kernel answered at once
+    # (seen in about a quarter of the runs). A short limit keeps that wait short.
+    client.timeout_func = lambda cell: 10 if "interact" in cell.source else CELL_LIMIT
     try:
         client.execute()
     except CellTimeoutError as error:
@@ -54,7 +56,7 @@ def main() -> int:
     if len(sys.argv) > 2 and sys.argv[1] == "--one":
         return run_one(Path(sys.argv[2]))
     folder = (
-        ROOT / (sys.argv[1] if len(sys.argv) > 1 else "notebooks")
+        ROOT / (sys.argv[1] if len(sys.argv) > 1 else "build/solutions")
     ).resolve()  # absolute paths work too
     selected = sys.argv[2:]
     budget = Path(tempfile.mkdtemp(prefix="thermolab-budget-")) / "budget.json"

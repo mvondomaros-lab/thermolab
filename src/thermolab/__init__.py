@@ -18,7 +18,7 @@ from .calc import (
     to_minimum,
 )
 from .engines.base import EngineError, Result
-from .exercises import help, hint, install_todo_note, solution
+from .exercises import hint, install_todo_note, solution
 from .io import example, read
 from .ensemble import Ensemble, conformational_entropy, ensemble_free_energy, populations
 from .molecule import Molecule, symmetry_number_of
@@ -49,8 +49,6 @@ __all__ = [
     "viz",
     "conformers",
     "frequencies",
-    "help",
-    "hint",
     "microsolvate",
     "optfreq",
     "read",
@@ -60,7 +58,6 @@ __all__ = [
     "refine",
     "scan",
     "singlepoint",
-    "solution",
     "Ensemble",
     "Molecule",
     "Reaction",

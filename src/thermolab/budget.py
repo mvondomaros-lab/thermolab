@@ -9,10 +9,9 @@ the better treatment Y. The factor in K is the factor (at least 1) by which
 this change raises or lowers an equilibrium constant.
 
 The entries are stored in ``budget.json`` next to the calculation cache
-(``$THERMOLAB_BUDGET`` selects another file). Entries are keyed by the
-assumption, so running a notebook again updates its entries instead of adding
-them twice. Notebooks run from a folder called ``solutions`` keep a budget of
-their own, so that the solved notebooks do not fill your table.
+(``$THERMOLAB_BUDGET`` selects another file; the notebook tests use it to keep
+their entries out of your table). Entries are keyed by the assumption, so
+running a notebook again updates its entries instead of adding them twice.
 """
 
 from __future__ import annotations
@@ -30,8 +29,7 @@ from .reaction import factor_in_K
 def _path() -> Path:
     if "THERMOLAB_BUDGET" in os.environ:
         return Path(os.environ["THERMOLAB_BUDGET"]).expanduser()
-    name = "budget-solutions.json" if Path.cwd().name == "solutions" else "budget.json"
-    return cache.directory() / name
+    return cache.directory() / "budget.json"
 
 
 def _load() -> dict:

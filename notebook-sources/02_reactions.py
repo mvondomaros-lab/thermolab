@@ -24,7 +24,7 @@
 #
 # - NumPy, pandas for tables, matplotlib for plots, and `interact` for sliders;
 # - ThermoLab as `tl`, with its modules `thermo` (formulas) and `viz` (pictures);
-# - the constants $k_\mathrm{B}$, $N_\mathrm{A}$, $R = N_\mathrm{A}k_\mathrm{B}$ and the Hartree in kJ/mol (table in Part 0).
+# - the constants $k_\mathrm{B}$, $N_\mathrm{A}$, $R = N_\mathrm{A}k_\mathrm{B}$ and the Hartree in kJ/mol (table at the end of Part 0).
 #
 # `T` is the temperature used throughout, 298.15 K.
 
@@ -213,8 +213,8 @@ comparison.round(1)
 # The difference should be about $-1$ kJ/mol.
 
 # %%
-# HINT: Follow the line for CO: the GFN2-xTB result of each molecule (water_result, ...) with energy= set to the energy of its DFT result.
-# HINT: The DFT results are water_dft, co2_dft and h2_dft; their energies are water_dft.energy and so on.
+# HINT: Follow the line for CO: the GFN2-xTB result of each molecule (`water_result`, ...) with `energy=` set to the energy of its DFT result.
+# HINT: The DFT results are `water_dft`, `co2_dft` and `h2_dft`; their energies are `water_dft.energy` and so on.
 co_mixed = tl.thermochemistry(co_result, energy=co_dft.energy)
 water_mixed = tl.thermochemistry(water_result, energy=water_dft.energy)  # BLANK
 co2_mixed = tl.thermochemistry(co2_result, energy=co2_dft.energy)  # BLANK
@@ -307,6 +307,9 @@ def sensitivity(delta=0.0):
 #
 # The partition functions depend on temperature, and so does $K$. The function
 # `wgs_dft_at(T)` evaluates the reaction with the DFT results at temperature `T`.
+# `def` defines it: the indented lines below belong to the function, the text in
+# triple quotes (the *docstring*) describes it and is what `wgs_dft_at?` shows, and
+# `return` hands the result back to the line that called the function.
 # `np.linspace(300, 3000, 28)` gives 28 evenly spaced temperatures from 300 to
 # 3000 K. The square brackets in the next line build a list: `wgs_dft_at(T).lnK`,
 # the $\ln K$ of the reaction at `T`, for every `T` in `temperatures`.
@@ -355,8 +358,8 @@ ax.set_ylabel("ln K");
 T_low = 295.0  # K
 T_high = 305.0  # K
 
-# HINT: lnK_high follows the line for lnK_low. The slope translates the difference quotient of the text; 1/T is written 1 / T_high.
-# HINT: N k_B for one mole is N_A * K_B. Multiply it by the slope, put a minus sign in front and divide by 1000.
+# HINT: `lnK_high` follows the line for `lnK_low`. The slope translates the difference quotient of the text; $1/T$ is written `1 / T_high`.
+# HINT: $N k_\mathrm{B}$ for one mole is `N_A * K_B`. Multiply it by the slope, put a minus sign in front and divide by 1000.
 lnK_low = wgs_dft_at(T_low).lnK
 lnK_high = wgs_dft_at(T_high).lnK  # BLANK
 slope = (lnK_high - lnK_low) / (1 / T_high - 1 / T_low)  # BLANK
@@ -376,8 +379,8 @@ print(f"directly:    ΔH = {wgs_dft_300.dH:.1f} kJ/mol")
 # the given ones. The cell then plots $\ln K$ against $T$ for both energies.
 
 # %%
-# HINT: Each line follows the line for CO: the DFT result of the molecule, energy= its CCSD(T) energy, and T=T.
-# HINT: The CCSD(T) results are water_cc, co2_cc and h2_cc; their energies are water_cc.energy and so on.
+# HINT: Each line follows the line for CO: the DFT result of the molecule, `energy=` its CCSD(T) energy, and `T=T`.
+# HINT: The CCSD(T) results are `water_cc`, `co2_cc` and `h2_cc`; their energies are `water_cc.energy` and so on.
 def wgs_cc_at(T):
     """Water-gas shift reaction at temperature T: B3LYP-D4 thermal part, CCSD(T) energies."""
     co_T = tl.thermochemistry(co_dft, energy=co_cc.energy, T=T)
@@ -479,8 +482,8 @@ viz.view(z_dft, mode=0)
 z_soft = z_dft.frequencies[:4]  # cm⁻¹
 e_soft = e_dft.frequencies[:4]  # cm⁻¹
 
-# HINT: S_soft_E follows the line for S_soft_Z, with the wavenumbers of the (E) isomer.
-# HINT: The reaction goes from Z to E: the contribution to ΔS is product minus reactant.
+# HINT: `S_soft_E` follows the line for `S_soft_Z`, with the wavenumbers of the (E) isomer.
+# HINT: The reaction goes from Z to E: the contribution to $\Delta S$ is product minus reactant.
 S_soft_Z = np.sum(thermo.oscillator_entropy(z_soft, T)) * N_A
 S_soft_E = np.sum(thermo.oscillator_entropy(e_soft, T)) * N_A  # BLANK
 dS_soft = S_soft_E - S_soft_Z  # BLANK
@@ -538,7 +541,7 @@ haber_1bar.table(digits=1)
 
 # %%
 # HINT: H₂ and NH₃ follow the line for N₂.
-# HINT: The change of ΔG is the difference of the two reactions' .dG values, 200 bar minus 1 bar.
+# HINT: The change of $\Delta G$ is the difference of the two reactions' `.dG` values, 200 bar minus 1 bar.
 n2_200bar = tl.thermochemistry(n2_dft, p=200e5)
 h2_200bar = tl.thermochemistry(h2_dft, p=200e5)  # BLANK
 nh3_200bar = tl.thermochemistry(nh3_dft, p=200e5)  # BLANK

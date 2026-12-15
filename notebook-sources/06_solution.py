@@ -21,7 +21,7 @@
 #
 # - NumPy, matplotlib for a plot, pandas for tables, and `interact` for sliders;
 # - from SciPy the elementary charge `e` and the vacuum permittivity `epsilon_0` (for the Born model);
-# - ThermoLab, and the constants `ANGSTROM` (1 Å in m), `HARTREE_KJ_PER_MOL`, `N_A` and `R` (table in Part 0).
+# - ThermoLab, and the constants `ANGSTROM` (1 Å in m), `HARTREE_KJ_PER_MOL`, `N_A` and `R` (table at the end of Part 0).
 
 # %%
 import matplotlib.pyplot as plt
@@ -79,8 +79,8 @@ def solvation(smiles, name):
     """ΔG_solv in kJ/mol: energy in the continuum minus energy in the gas phase."""
     molecule = tl.Molecule.from_smiles(smiles, name=name)
     in_water = tl.optimize(molecule, solvent="water")
-    # HINT: The gas-phase optimisation follows the line for in_water, without the solvent.
-    # HINT: Subtract in_gas.energy from in_water.energy and multiply the difference by HARTREE_KJ_PER_MOL; the subtraction needs parentheses.
+    # HINT: The gas-phase optimisation follows the line for `in_water`, without the solvent.
+    # HINT: Subtract `in_gas.energy` from `in_water.energy` and multiply the difference by `HARTREE_KJ_PER_MOL`; the subtraction needs parentheses.
     in_gas = tl.optimize(molecule)  # BLANK
     dG_solv = (in_water.energy - in_gas.energy) * HARTREE_KJ_PER_MOL  # BLANK
     return dG_solv
@@ -165,8 +165,8 @@ ion_table.round(1)
 def born(radius, eps_r):
     """Born solvation free energy in kJ/mol of a singly charged ion; radius in Å."""
     a = radius * ANGSTROM  # m
-    # HINT: Leave out N (the function computes one ion) and translate the rest symbol by symbol: e is e, ε₀ is epsilon_0, π is np.pi, a is a, and the square is **2.
-    # HINT: Two pairs of parentheses are needed: one around the denominator 8 π ε₀ a, one around 1 - 1/eps_r. Do not forget the minus sign in front.
+    # HINT: Leave out $N$ (the function computes one ion) and translate the rest symbol by symbol: $e$ is `e`, $\varepsilon_0$ is `epsilon_0`, $\pi$ is `np.pi`, $a$ is `a`, and the square is `**2`.
+    # HINT: Two pairs of parentheses are needed: one around the denominator $8\pi\varepsilon_0 a$, one around $1 - 1/\varepsilon_r$. Do not forget the minus sign in front.
     dG_per_ion = -(e**2) / (8 * np.pi * epsilon_0 * a) * (1 - 1 / eps_r)  # BLANK
     return dG_per_ion * N_A / 1000
 
@@ -348,8 +348,8 @@ def in_solution(equation, species):
 # $\mathrm{p}K_\mathrm{w} = 44.9$.
 
 # %%
-# HINT: in_solution takes the same two pieces as tl.Reaction for the gas phase: the equation and a dictionary of species, here soln_species.
-# HINT: pK_w is autoprotolysis_soln.pK minus 2 log10 55.3; the decadic logarithm is np.log10.
+# HINT: `in_solution` takes the same two pieces as `tl.Reaction` for the gas phase: the equation and a dictionary of species, here `soln_species`.
+# HINT: $\mathrm{p}K_\mathrm{w}$ is `autoprotolysis_soln.pK` minus $2 \log_{10} 55.3$; the decadic logarithm is `np.log10`.
 autoprotolysis_soln = in_solution("2 H2O -> H3O+ + OH-", soln_species)  # BLANK
 pK_w = autoprotolysis_soln.pK - 2 * np.log10(55.3)  # BLANK
 
@@ -459,8 +459,8 @@ formic_soln = tl.thermochemistry(tl.reference.load("formic acid", LEVEL, solvent
 formate_soln = tl.thermochemistry(tl.reference.load("formate", LEVEL, solvent="water"), vib="grimme")
 relative_species = {"HA": acetic_soln, "A-": acetate_soln, "HRef": formic_soln, "Ref-": formate_soln}
 
-# HINT: The reaction follows the line for direct_reaction, with the equation of the exchange from the text and relative_species.
-# HINT: The pKa is 3.75 plus ΔG divided by N k_B T ln 10; the denominator is tl.decade(), as in pKa_direct.
+# HINT: The reaction follows the line for `direct_reaction`, with the equation of the exchange from the text and `relative_species`.
+# HINT: The $\mathrm{p}K_\mathrm{a}$ is 3.75 plus $\Delta G$ divided by $N k_\mathrm{B} T \ln 10$; the denominator is `tl.decade()`, as in `pKa_direct`.
 exchange_reaction = in_solution("HA + Ref- -> A- + HRef", relative_species)  # BLANK
 pKa_relative = 3.75 + exchange_reaction.dG / tl.decade()  # BLANK
 
@@ -524,8 +524,8 @@ acetic_species_xtb = {"HA": acetic_xtb, "A-": acetate_xtb, "HRef": formic_xtb, "
 acetic_exchange_xtb = in_solution("HA + Ref- -> A- + HRef", acetic_species_xtb)
 pKa_acetic_xtb = 3.75 + acetic_exchange_xtb.dG / tl.decade()
 
-# HINT: The three lines for chloroacetic acid follow the three lines for acetic acid: only HA and A- change.
-# HINT: In the dictionary, HA is chloroacetic_xtb and A- is chloroacetate_xtb; the reference stays formic acid and formate.
+# HINT: The three lines for chloroacetic acid follow the three lines for acetic acid: only `HA` and `A-` change.
+# HINT: In the dictionary, `HA` is `chloroacetic_xtb` and `A-` is `chloroacetate_xtb`; the reference stays formic acid and formate.
 chloroacetic_species_xtb = {"HA": chloroacetic_xtb, "A-": chloroacetate_xtb, "HRef": formic_xtb, "Ref-": formate_xtb}  # BLANK
 chloroacetic_exchange_xtb = in_solution("HA + Ref- -> A- + HRef", chloroacetic_species_xtb)  # BLANK
 pKa_chloroacetic_xtb = 3.75 + chloroacetic_exchange_xtb.dG / tl.decade()  # BLANK

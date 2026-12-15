@@ -23,7 +23,7 @@
 #
 # - NumPy, pandas for tables, matplotlib for plots, and `interact` for sliders;
 # - ThermoLab as `tl`, with its modules `rotor` (bonds, torsion modes, moments of inertia), `thermo` (formulas) and `viz` (pictures);
-# - the constants $k_\mathrm{B}$, $N_\mathrm{A}$, $R = N_\mathrm{A}k_\mathrm{B}$ and the Hartree in kJ/mol (table in Part 0).
+# - the constants $k_\mathrm{B}$, $N_\mathrm{A}$, $R = N_\mathrm{A}k_\mathrm{B}$ and the Hartree in kJ/mol (table at the end of Part 0).
 #
 # `T` is the temperature used throughout, 298.15 K.
 
@@ -155,8 +155,8 @@ def levels(barrier=12.0):
 # 6.1, 7.6 and 12.1 J/(mol K).
 
 # %%
-# HINT: The entropy per molecule is .S of the contribution; times N_A gives J/(mol K), as in the line for S_oscillator.
-# HINT: The free rotor needs no barrier: thermo.free_rotor takes inertia, T and sigma=fold. Its entropy follows the pattern of S_hindered.
+# HINT: The entropy per molecule is `.S` of the contribution; times `N_A` gives J/(mol K), as in the line for `S_oscillator`.
+# HINT: The free rotor needs no barrier: `thermo.free_rotor` takes `inertia`, `T` and `sigma=fold`. Its entropy follows the pattern of `S_hindered`.
 def three_models(barrier, inertia, fold, T=T):
     """Entropies in J/(mol K) of one torsion as oscillator, hindered rotor and free rotor; barrier in kJ/mol."""
     barrier_J = barrier * 1000 / N_A  # J per molecule
@@ -260,8 +260,8 @@ print(f"S = {ethane_hindered.S:.1f} J/(mol K) (harmonic {ethane_harmonic.S:.1f},
 # $\Delta G \approx +5$ kJ/mol. The dihedral angles were found as for ethane.
 
 # %%
-# HINT: methyl_rotor follows ethane_rotor, rotor_thermo follows ethane_hindered, and dG_rotor follows dG_ethane_rotor. Write each with the names of the right column of the table.
-# HINT: thermo.hindered_rotor takes barrier_J, inertia, T and fold=fold. In replace=, the dictionary pairs mode_index with methyl_rotor. dG_rotor is G of rotor_thermo minus G of harmonic_thermo.
+# HINT: `methyl_rotor` follows `ethane_rotor`, `rotor_thermo` follows `ethane_hindered`, and `dG_rotor` follows `dG_ethane_rotor`. Write each with the names of the right column of the table.
+# HINT: `thermo.hindered_rotor` takes `barrier_J`, `inertia`, `T` and `fold=fold`. In `replace=`, the dictionary pairs `mode_index` with `methyl_rotor`. `dG_rotor` is $G$ of `rotor_thermo` minus $G$ of `harmonic_thermo`.
 def analyse(smiles, name, i, j, dihedral, fold):
     """Scan the methyl torsion about the bond i-j and compare the models. Returns a dictionary."""
     molecule = tl.Molecule.from_smiles(smiles, name=name)
@@ -353,8 +353,8 @@ print(list(enumerate(butene.symbols)))
 print("bonds:", rotor.bonds(butene))
 
 # %%
-# HINT: The (E) isomer has the SMILES "C/C=C/C"; the atom numbers are the same as for (Z).
-# HINT: Copy the line for z_row and change the SMILES string and the name.
+# HINT: The (E) isomer has the SMILES `"C/C=C/C"`; the atom numbers are the same as for (Z).
+# HINT: Copy the line for `z_row` and change the SMILES string and the name.
 z_row = analyse(r"C/C=C\C", "(Z)-2-butene", 1, 0, (4, 0, 1, 2), 3)
 e_row = analyse("C/C=C/C", "(E)-2-butene", 1, 0, (4, 0, 1, 2), 3)  # BLANK
 

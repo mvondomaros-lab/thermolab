@@ -11,7 +11,8 @@ small molecules.
 **Background.** The notebooks assume a course in statistical thermodynamics:
 partition functions, the ideal gas and the rigid-rotor harmonic-oscillator
 (RRHO) model. No programming experience is needed for the workshop; part 0
-introduces the Python that the later parts use.
+introduces the notebooks and the basic Python with a first calculation, and the
+later parts explain each new piece of Python where it is first used.
 
 Students of the Marburg lecture: the steps for the university JupyterHub are in
 [Marburg: the workshop on the university JupyterHub](#marburg-the-workshop-on-the-university-jupyterhub).
@@ -69,7 +70,7 @@ copies; edit them freely.
 
 | Part | Topic |
 |---|---|
-| 0 | Start: Python and the package |
+| 0 | Start: three light gases, notebooks and Python |
 | 1 | From structure to G |
 | 2 | Reactions and equilibrium constants |
 | 3 | Soft modes and quasi-RRHO |
@@ -93,16 +94,10 @@ within seconds.
 
 Every exercise has an id such as 3.2 (part 3, exercise 2). It is shown in the
 heading of the exercise ("Exercise 3.2 · …") and in its `# TODO` lines. Below
-each exercise there is a cell
-
-```python
-tl.help("3.2")
-```
-
-whose button shows a first hint, then a second hint, then one complete
-solution. The same is available directly as `tl.hint("3.2")`,
-`tl.hint("3.2", 2)` and `tl.solution("3.2")`. Questions in the text have
-collapsed answers below them. The solved notebooks are in `solutions/`.
+each exercise, **Hint 1** opens a first hint; inside it, **Hint 2** opens a
+second hint, and inside that, **Solution** opens one complete solution. To skip
+an exercise, copy the solution into the exercise cell and run it. Questions in
+the text have collapsed answers below them.
 
 If a notebook behaves strangely, restart it: *Kernel → Restart Kernel and Run
 up to Selected Cell*.
@@ -249,8 +244,10 @@ pixi run check            # self-test of the installation
 The notebooks are generated. Edit the sources in `notebook-sources/` (percent
 format; the syntax for exercises, hints and collapsed answers is described at
 the top of `tools/build_notebooks.py`), then run `pixi run build` and
-`pixi run test-notebooks`. Do not edit the `.ipynb` files in `notebooks/` and
-`solutions/` by hand; hints and solutions for `tl.help` are generated into
+`pixi run test-notebooks`. Do not edit the `.ipynb` files in `notebooks/` by
+hand. The build also writes solved notebooks to `build/solutions/` (not
+tracked), which `pixi run test-notebooks` executes; their error-budget entries
+go to a temporary file. Hints and solutions are also written to
 `src/thermolab/data/exercises.json`. The reference data in `src/thermolab/data/` are produced
 by `reference/generate.py`.
 

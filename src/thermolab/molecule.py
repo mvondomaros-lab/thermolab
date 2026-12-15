@@ -64,7 +64,7 @@ def _invalid_smiles(smiles: str) -> str:
         )
     else:
         text += " SMILES contain element symbols and bonds, no counts: CO₂ is \"O=C=O\"."
-    return text + " See the section SMILES in Part 0."
+    return text + " See the box SMILES at the end of Part 0."
 
 
 @dataclass(frozen=True)

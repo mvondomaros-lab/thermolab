@@ -42,24 +42,6 @@ def test_unknown_exercise_lists_the_part(capsys):
     assert 'no exercise "1.99"' in out and "1.3  Symmetry number" in out
 
 
-def test_help_widget_shows_hints_then_solution(monkeypatch):
-    ipywidgets = pytest.importorskip("ipywidgets")
-    shown = []
-    original = ipywidgets.VBox
-    monkeypatch.setattr(
-        ipywidgets, "VBox", lambda children: shown.append(children) or original(children)
-    )
-    tl.help("1.3")
-    button, _ = shown[0]
-    assert button.description == "Show a hint"
-    button.click()
-    assert button.description == "Show the next hint"
-    button.click()
-    assert button.description == "Show the solution"
-    button.click()
-    assert button.disabled
-
-
 # ---- error budget ----------------------------------------------------------
 
 
@@ -83,17 +65,6 @@ def test_budget_refuses_values_from_unfinished_exercises(tmp_path, monkeypatch):
         budget.add("mean of an empty table", float("nan"), part=6)
     with pytest.raises(TypeError):
         budget.add("an unfinished line", ..., part=6)
-    assert budget.table().empty
-
-
-def test_budget_of_solved_notebooks_is_separate(tmp_path, monkeypatch):
-    monkeypatch.delenv("THERMOLAB_BUDGET", raising=False)
-    monkeypatch.setenv("THERMOLAB_CACHE", str(tmp_path / "cache"))
-    (tmp_path / "solutions").mkdir()
-    (tmp_path / "work").mkdir()
-    monkeypatch.chdir(tmp_path / "solutions")
-    budget.add("from a solved notebook", 1.0, part=1)
-    monkeypatch.chdir(tmp_path / "work")
     assert budget.table().empty
 
 
@@ -127,7 +98,7 @@ print(f"{square:.1f}")
 """
 
 
-def test_build_numbers_exercises_and_adds_help(tmp_path, monkeypatch):
+def test_build_numbers_exercises_and_adds_hints(tmp_path, monkeypatch):
     entries = build(tmp_path, monkeypatch, GOOD)
     assert entries["7.1"]["hints"] == ["first hint", "second hint"]
     assert "square = x**2" in entries["7.1"]["solution"]
@@ -136,10 +107,36 @@ def test_build_numbers_exercises_and_adds_help(tmp_path, monkeypatch):
     student = nbformat.read(tmp_path / "notebooks" / "07_test.ipynb", 4).cells
     assert "### Exercise 7.1 · Squares" in student[0].source
     assert "square = ...  # TODO (exercise 7.1)" in student[1].source
-    assert student[2].source.endswith('tl.help("7.1")')
+    assert student[2].cell_type == "markdown"
     assert student[3].source.startswith(":::{dropdown} Answer\n")
-    solved = nbformat.read(tmp_path / "solutions" / "07_test.ipynb", 4).cells
+    solved = nbformat.read(tmp_path / "build" / "solutions" / "07_test.ipynb", 4).cells
     assert len(solved) == 3 and ":open:" in solved[2].source
+    assert all("Hint" not in cell.source for cell in solved)
+
+
+def test_hints_and_solution_are_nested_dropdowns(tmp_path, monkeypatch):
+    build(
+        tmp_path,
+        monkeypatch,
+        GOOD.replace("x = 3\n", 'x = 3\nnote = """\n:::: a line that looks like a fence\n"""\n'),
+    )
+    import nbformat
+
+    text = nbformat.read(tmp_path / "notebooks" / "07_test.ipynb", 4).cells[2].source
+    lines = text.splitlines()
+    titles = [line for line in lines if "{dropdown}" in line]
+    assert [t.split("} ")[1] for t in titles] == [
+        "Hint 1 for exercise 7.1",
+        "Hint 2 for exercise 7.1",
+        "Solution of exercise 7.1",
+    ]
+    # each fence is longer than the one inside it and closes in reverse order
+    opening = [len(t) - len(t.lstrip(":")) for t in titles]
+    assert opening == [7, 6, 5]  # the solution contains a line '::::'
+    closing = [len(line) for line in lines if line and set(line) == {":"}][-3:]
+    assert closing == opening[::-1]
+    assert "```python\nimport thermolab as tl" in text and "square = x**2" in text
+    assert "# HINT" not in text and "# BLANK" not in text
 
 
 @pytest.mark.parametrize(
@@ -242,9 +239,8 @@ def test_no_note_where_none_fits(shell, capsys):
     assert "unfinished" not in out and "Restart" not in out and "Python could not" not in out
 
 
-def test_help_without_argument_explains_itself(capsys):
-    tl.help()
-    assert 'tl.help("1.3")' in capsys.readouterr().out
+def test_help_button_is_gone():
+    assert not hasattr(tl, "help")
 
 
 def test_unknown_options_are_named(capsys):
@@ -307,7 +303,10 @@ def test_budget_shows_readable_factors_and_full_notes(tmp_path, monkeypatch):
         ("T0 = 298.15\nT = 1\ndel T\nT * 2", "Did you mean T0?"),
         ("a = np.zeros(3)\nclass R_: modes = a\nR_.modes(0)", "square brackets"),
         ("class R_: frequencies = None\nnp.round(R_.frequencies)", "tl.optfreq"),
-        ("class Th_:\n    def mode_table(self): pass\nTh_().modes()", "Did you mean .mode_table()?"),
+        (
+            "class Th_:\n    def mode_table(self): pass\nTh_().modes()",
+            "Did you mean .mode_table()?",
+        ),
     ],
 )
 def test_notes_for_slips_in_later_parts(shell, capsys, code, note):

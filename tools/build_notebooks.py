@@ -2,9 +2,11 @@
 
     pixi run build
 
-Student notebooks go to ``notebooks/``, solved ones to ``solutions/``; the
-hints and solutions for ``tl.help``, ``tl.hint`` and ``tl.solution`` go to
-``src/thermolab/data/exercises.json``.
+Student notebooks go to ``notebooks/``. Solved notebooks go to
+``build/solutions/`` (not tracked); they exist only for ``pixi run
+test-notebooks``. The hints and solutions also go to
+``src/thermolab/data/exercises.json`` (read by ``tl.hint`` and ``tl.solution``,
+plain-text fallbacks for viewers without MyST).
 
 Source format: Python files with ``# %%`` code cells and ``# %% [markdown]``
 text cells (lines prefixed with ``# ``).
@@ -22,9 +24,11 @@ Exercises
       ``name = ...  # TODO (exercise 1.3)``;
     * ``# HINT: text``: one hint per line, in the order in which they are shown.
       Hints name the idea, the function or the first step, never the code.
+      They are markdown: code in backticks, math in ``$...$``.
 
-    The student version gets a cell ``tl.help("1.3")`` directly below the
-    exercise cell. ``tl.solution`` shows the complete solved exercise cell.
+    The student version gets one markdown cell directly below the exercise
+    cell: nested MyST dropdowns "Hint 1" > "Hint 2" > "Solution", which open
+    in this order. The solution is the complete solved exercise cell.
 
 Cell flags (after the cell marker)
     * ``# %% [markdown] answer``: an answer to a question; collapsed for
@@ -51,6 +55,7 @@ import nbformat
 
 ROOT = Path(__file__).resolve().parent.parent
 
+SOLVED = "build/solutions"  # solved notebooks, for tests only (not tracked)
 KERNEL = {"display_name": "Python (thermolab)", "language": "python", "name": "thermolab"}
 
 SOLUTION = re.compile(
@@ -156,10 +161,35 @@ def student(source: str, key: str, following: str) -> str:
     return SOLUTION.sub(stub, source).rstrip("\n")
 
 
-def help_cell(key: str) -> str:
-    return (
-        f'# Stuck? Run this cell for hints, then the solution of exercise {key}.\ntl.help("{key}")'
+def fence(text: str, character: str, minimum: int = 3) -> str:
+    """A fence of ``character`` longer than every run of it at the start of a line of ``text``."""
+    runs = re.findall(rf"^[ \t]*({re.escape(character)}+)", text, flags=re.MULTILINE)
+    return character * max([minimum] + [len(run) + 1 for run in runs])
+
+
+def help_markdown(exercise: Exercise) -> str:
+    """The markdown cell below an exercise: nested dropdowns hint 1 > hint 2 > solution.
+
+    Each dropdown sits inside the previous one, so they open in order. Colon
+    fences grow outwards; the code fence is longer than any backtick run in the
+    solution.
+    """
+    code = fence(exercise.solution, "`")
+    body = (
+        "One possible solution, the complete cell. To skip the exercise, copy it into "
+        f"the exercise cell and run it.\n\n{code}python\n{exercise.solution}\n{code}"
     )
+    blocks = [(f"Solution of exercise {exercise.key}", body)]
+    hints = exercise.hints
+    for number, text in reversed(list(enumerate(hints, 1))):
+        label = "Hint" if len(hints) == 1 else f"Hint {number}"
+        blocks.append((f"{label} for exercise {exercise.key}", text))
+    inner = ""
+    for title, text in blocks:
+        content = text + ("\n\n" + inner if inner else "")
+        colons = fence(content, ":")
+        inner = f"{colons}{{dropdown}} {title}\n{content}\n{colons}"
+    return inner
 
 
 def answer_block(title: str, body: str, open_: bool) -> str:
@@ -243,12 +273,12 @@ def build(path: Path) -> dict[str, dict]:
         if leftovers:
             fail(f"exercise {current.key}: markers left in the student version: {leftovers}")
         student_cells.append(nbformat.v4.new_code_cell(text))
-        student_cells.append(nbformat.v4.new_code_cell(help_cell(current.key)))
+        student_cells.append(nbformat.v4.new_markdown_cell(help_markdown(current)))
         solved_cells.append(nbformat.v4.new_code_cell(current.solution))
         current = None
     close()
 
-    for folder, content in (("notebooks", student_cells), ("solutions", solved_cells)):
+    for folder, content in (("notebooks", student_cells), (SOLVED, solved_cells)):
         notebook = nbformat.v4.new_notebook()
         notebook.metadata["kernelspec"] = KERNEL
         notebook.metadata["language_info"] = {"name": "python"}
@@ -256,7 +286,7 @@ def build(path: Path) -> dict[str, dict]:
         for index, cell in enumerate(notebook.cells):
             cell["id"] = f"{path.stem[:2]}-{index:03d}"
         target = ROOT / folder / f"{path.stem}.ipynb"
-        target.parent.mkdir(exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         nbformat.write(notebook, target)
     return {e.key: {"title": e.title, "hints": e.hints, "solution": e.solution} for e in exercises}
 

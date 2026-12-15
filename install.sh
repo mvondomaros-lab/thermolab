@@ -53,22 +53,33 @@ if [ -d "$TARGET/.git" ] && [ "$RESET" = 1 ]; then
     esac
 elif [ -d "$TARGET/.git" ]; then
     echo ">>> Updating $TARGET"
-    # Notebooks edited in notebooks/ or solutions/ would block the update: move them to work/ first.
-    git -C "$TARGET" diff --name-only -- notebooks solutions | while read -r file; do
-        mkdir -p "$TARGET/work"
-        name="$(basename "$file" .ipynb)"
-        case "$file" in solutions/*) name="$name.solved" ;; esac
-        kept="$TARGET/work/$name.ipynb"
-        [ -e "$kept" ] && kept="$TARGET/work/$name.kept-$STAMP.ipynb"
-        mv "$TARGET/$file" "$kept"
-        git -C "$TARGET" checkout -q -- "$file"
-        echo "    your edited $file is now ${kept#"$TARGET"/}"
-    done
+    # Notebooks changed in notebooks/ (or in solutions/, which older versions
+    # shipped) would block the update: move edited ones to work/, restore
+    # deleted ones, so that the pull meets a clean tree there.
+    # (The list is read completely before the loop: git diff may hold the index lock.)
+    changed="$(git -C "$TARGET" diff --name-only HEAD -- notebooks solutions)"
+    while read -r file; do
+        [ -n "$file" ] || continue
+        if [ -e "$TARGET/$file" ]; then
+            mkdir -p "$TARGET/work"
+            name="$(basename "$file" .ipynb)"
+            case "$file" in solutions/*) name="$name.solved" ;; esac
+            kept="$TARGET/work/$name.ipynb"
+            [ -e "$kept" ] && kept="$TARGET/work/$name.kept-$STAMP.ipynb"
+            mv "$TARGET/$file" "$kept"
+            echo "    your edited $file is now ${kept#"$TARGET"/}"
+        fi
+        git -C "$TARGET" checkout -q HEAD -- "$file"
+    done <<< "$changed"
     git -C "$TARGET" pull --ff-only
 else
     echo ">>> Downloading ThermoLab to $TARGET"
     git clone --branch "$BRANCH" "$REPO" "$TARGET"
 fi
+
+# solutions/ is no longer part of ThermoLab; remove what Jupyter left there.
+rm -rf "$TARGET/solutions/.ipynb_checkpoints"
+rmdir "$TARGET/solutions" 2>/dev/null || true
 
 cd "$TARGET"
 echo ">>> Creating the environment (a few minutes the first time)"

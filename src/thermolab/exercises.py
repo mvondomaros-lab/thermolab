@@ -1,19 +1,15 @@
-"""Help for the workshop exercises: hints first, then one possible solution.
+"""Notes below error messages in the notebooks, and a plain-text fallback for the hints.
 
 Each exercise has an id ``part.number`` that appears in its heading
-("Exercise 1.3 · Symmetry number") and in its ``# TODO`` lines.
-
-* ``tl.help("1.3")`` shows buttons: first the hints, one at a time, then the solution.
-* ``tl.hint("1.3")`` prints the first hint, ``tl.hint("1.3", 2)`` the second.
-* ``tl.solution("1.3")`` prints the complete solved cell.
-
-The texts are generated from the notebook sources (``tools/build_notebooks.py``)
-and stored in ``data/exercises.json``.
+("Exercise 1.3 · Symmetry number") and in its ``# TODO`` lines. The notebooks
+show its hints and solution in collapsed dropdowns below the exercise cell.
+For viewers that do not render them, ``hint("1.3")``, ``hint("1.3", 2)`` and
+``solution("1.3")`` print the same texts from ``data/exercises.json``, which
+``tools/build_notebooks.py`` generates from the notebook sources.
 """
 
 from __future__ import annotations
 
-import builtins
 import difflib
 import json
 import linecache
@@ -73,7 +69,8 @@ def hint(exercise, number: int = 1) -> None:
         print(f"Exercise {key} has {len(hints)} hint(s).")
         return
     label = "Hint" if len(hints) == 1 else f"Hint {number} of {len(hints)}"
-    print(f"{label} for exercise {key} · {entry['title']}:\n{_wrap(hints[number - 1])}")
+    text = hints[number - 1].replace("`", "")  # markdown code marks
+    print(f"{label} for exercise {key} · {entry['title']}:\n{_wrap(text)}")
     if number < len(hints):
         print(f'\nNext hint: tl.hint("{key}", {number + 1})')
     else:
@@ -90,66 +87,13 @@ def solution(exercise) -> None:
     print(entry["solution"])
 
 
-USAGE = (
-    'tl.help("1.3") shows the hints and then the solution of exercise 1.3; the number '
-    "stands in the heading of the exercise and in its # TODO lines. For the description of "
-    "a function, write a question mark after its name and run the cell: tl.thermochemistry?"
-)
-
-
-def help(exercise=None) -> None:  # noqa: A001 - tl.help is meant to shadow the builtin
-    """Buttons for the hints and the solution of an exercise: ``tl.help("1.3")``.
-
-    Anything else than an exercise number is passed on to Python's ``help``.
-    """
-    if exercise is None:
-        print(_wrap(USAGE))
-        return
-    if not isinstance(exercise, (str, int, float)) or isinstance(exercise, bool):
-        builtins.help(exercise)
-        return
-    key, entry = _lookup(exercise)
-    if entry is None:
-        return
-    try:
-        import ipywidgets as widgets
-        from IPython.display import display
-    except ImportError:
-        hint(key)
-        return
-
-    hints = entry["hints"]
-    output = widgets.Output()
-    button = widgets.Button(description="Show a hint", icon="lightbulb-o")
-    button.layout.width = "auto"
-    state = {"shown": 0}
-
-    def show(_):
-        state["shown"] += 1
-        output.clear_output()
-        with output:
-            for number, text in enumerate(hints[: state["shown"]], 1):
-                print(_wrap(("Hint: " if len(hints) == 1 else f"Hint {number}: ") + text) + "\n")
-            if state["shown"] > len(hints):
-                solution(key)
-        if state["shown"] < len(hints):
-            button.description = "Show the next hint"
-        elif state["shown"] == len(hints):
-            button.description = "Show the solution"
-        else:
-            button.disabled = True
-            button.description = "Solution shown"
-
-    button.on_click(show)
-    display(widgets.VBox([button, output]))
-
-
 # ---- notes below error messages in a notebook -------------------------------
 
 TODO_NOTE = (
     "This cell still contains an unfinished exercise: a line with ...  # TODO. "
     "The error above comes from the three dots, which stand in for your code. "
-    "Replace them and run the cell again."
+    "Replace them and run the cell again. If you are stuck, open the hints below the "
+    "exercise."
 )
 ELLIPSIS_NOTE = (
     "A name used in this cell still holds ... (the three dots) from an unfinished exercise "
@@ -294,7 +238,7 @@ def _name_note(shell, value) -> str:
     if constant and constant not in shell.user_ns:
         return (
             f"Python does not know the name '{name}'. {constant} is a constant of ThermoLab "
-            "(table in Part 0) that this notebook has not imported yet. Add it to the line "
+            "(table at the end of Part 0) that this notebook has not imported yet. Add it to the line "
             f"from thermolab.constants import ... in the first code cell ({constant} "
             "separated by a comma from the other names), run that cell, then this one."
         )

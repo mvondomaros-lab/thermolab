@@ -101,8 +101,8 @@ dG_gauche = butane_ensemble.relative[1]  # kJ/mol
 RT = R * T / 1000  # N k_B T for one mole, in kJ/mol
 
 factor_anti = np.exp(-0.0 / RT)  # G_c - G_min = 0 for anti
-# HINT: The factor of gauche follows the line for anti, with dG_gauche in place of 0.0. The populations are the factors divided by their sum.
-# HINT: S_conf is -R times the sum of p ln p: np.log(p_butane) acts on every element, and np.sum adds the products. G - G_min is -RT times the logarithm of the sum of the factors.
+# HINT: The factor of gauche follows the line for anti, with `dG_gauche` in place of `0.0`. The populations are the factors divided by their sum.
+# HINT: $S_\text{conf}$ is $-R$ times the sum of $p \ln p$: `np.log(p_butane)` acts on every element, and `np.sum` adds the products. $G - G_\text{min}$ is $-RT$ times the logarithm of the sum of the factors.
 factor_gauche = np.exp(-dG_gauche / RT)  # BLANK
 boltzmann = np.array([factor_anti, factor_gauche, factor_gauche])  # anti, gauche(+), gauche(−)
 p_butane = boltzmann / np.sum(boltzmann)  # BLANK
@@ -200,8 +200,8 @@ anti_dft = tl.reference.load("anti-1,2-difluoroethane")
 gauche_dft = tl.reference.load("gauche-1,2-difluoroethane")
 
 anti_dft_thermo = tl.thermochemistry(anti_dft, vib="grimme")
-# HINT: The thermochemistry of gauche follows the line for anti. The two lists for tl.Ensemble are given; they keep anti first.
-# HINT: Anti has no distinct mirror image, gauche has one: the degeneracies are [1, 2]. Insert dft_members and dft_free_energies into the pattern of tl.Ensemble from the text.
+# HINT: The thermochemistry of gauche follows the line for anti. The two lists for `tl.Ensemble` are given; they keep anti first.
+# HINT: Anti has no distinct mirror image, gauche has one: the degeneracies are `[1, 2]`. Insert `dft_members` and `dft_free_energies` into the pattern of `tl.Ensemble` from the text.
 gauche_dft_thermo = tl.thermochemistry(gauche_dft, vib="grimme")  # BLANK
 dft_members = [anti_dft_thermo, gauche_dft_thermo]
 dft_free_energies = [anti_dft_thermo.G, gauche_dft_thermo.G]  # kJ/mol
@@ -264,8 +264,8 @@ viz.view_frames(hexane_ensemble.members, interval=700)
 # %%
 S_bound_butane = 1 * R * np.log(3)  # one torsion
 dG_ensemble_butane = butane_ensemble.G - butane_ensemble.G_min
-# HINT: The bound is the number of torsions times R ln 3: pentane has 2, hexane 3.
-# HINT: G - G_min follows the line for butane, with pentane_ensemble and hexane_ensemble.
+# HINT: The bound is the number of torsions times $R \ln 3$: pentane has 2, hexane 3.
+# HINT: $G - G_\text{min}$ follows the line for butane, with `pentane_ensemble` and `hexane_ensemble`.
 S_bound_pentane = 2 * R * np.log(3)  # BLANK
 S_bound_hexane = 3 * R * np.log(3)  # BLANK
 dG_ensemble_pentane = pentane_ensemble.G - pentane_ensemble.G_min  # BLANK
@@ -342,8 +342,8 @@ my_smiles = "OCCO"
 my_name = "1,2-ethanediol"
 
 my_molecule = tl.Molecule.from_smiles(my_smiles, name=my_name)
-# HINT: The same two steps as for pentane: tl.conformers, then tl.refine; here in two lines.
-# HINT: G − G_min follows dG_ensemble_hexane in the previous exercise, with my_ensemble.
+# HINT: The same two steps as for pentane: `tl.conformers`, then `tl.refine`; here in two lines.
+# HINT: $G - G_\text{min}$ follows `dG_ensemble_hexane` in the previous exercise, with `my_ensemble`.
 my_search = tl.conformers(my_molecule)  # BLANK
 my_ensemble = tl.refine(my_search)  # BLANK
 my_dG_ensemble = my_ensemble.G - my_ensemble.G_min  # BLANK

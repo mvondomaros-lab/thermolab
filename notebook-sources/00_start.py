@@ -1,18 +1,182 @@
 # %% [markdown]
 # # ThermoLab
 #
-# In the lectures you derived the thermodynamic functions of an ideal gas from the
-# molecular partition function: translation, rotation, vibration, electronic state.
-# In this workshop you compute them for real molecules, change the models behind
-# them, and determine how much each model changes the result.
+# ## Three light gases
 #
-# One question runs through all parts:
+# Methane, ammonia and water have nearly the same molecular mass: 16, 17 and 18 u.
+# A methane molecule has five atoms, ammonia four, water three.
 #
-# > **How large is the effect of each model assumption on $G$?**
+# **Question.** Take one mole of each as an ideal gas at 298.15 K and 1 bar. Which
+# gas has the largest entropy, and which the smallest? Write down your order before
+# you continue; the next cell and exercise 0.1 give the answer.
 #
-# For reference: at 298 K a change of $\Delta G$ by $5.7\ \mathrm{kJ/mol}$ changes an
-# equilibrium constant by a factor of 10.
+# In the lecture you derived $S$ from the molecular partition function. It needs the
+# mass, the geometry and the vibrational wavenumbers of the molecule. A
+# quantum-chemical calculation supplies the last two. The cell below does all of
+# this for water.
 #
+# The grey box is a *code cell*. Click into it, hold `Shift` and press `Enter`. `[*]`
+# to the left of the cell means that it is still running; a number appears when it
+# has finished. The first cell takes a few seconds.
+
+# %%
+import thermolab as tl
+
+water = tl.Molecule.from_smiles("O", name="water")  # which molecule
+water_result = tl.optfreq(water)  # geometry and vibrations
+water_thermo = tl.thermochemistry(water_result)  # partition functions
+
+print(f"water: S = {water_thermo.S:.1f} J/(mol K)")
+tl.viz.view(water_result)
+
+# %% [markdown]
+# The tabulated value is 188.8 J/(mol K). No measured entropy went into the
+# calculation. Drag the molecule with the mouse to turn it.
+#
+# The only thing that says "water" to the program is `"O"`: the element symbol, in
+# quotes. Missing hydrogen atoms are added automatically. This notation is called
+# SMILES.
+#
+# ### Exercise · The other two gases
+#
+# Write the SMILES of methane and of ammonia in place of the three dots `...`, then
+# run the cell. If you are stuck, open **Hint 1** below the cell; the hints open one
+# inside the other and end with the **Solution**.
+
+# %%
+# HINT: The SMILES of water is the symbol of its only heavy atom, `"O"`; the hydrogen atoms are added automatically.
+# HINT: Methane has one carbon atom, ammonia one nitrogen atom. Write the element symbol as a capital letter, in quotes.
+methane_smiles = "C"  # BLANK
+ammonia_smiles = "N"  # BLANK
+
+methane = tl.Molecule.from_smiles(methane_smiles, name="methane")
+methane_result = tl.optfreq(methane)
+methane_thermo = tl.thermochemistry(methane_result)
+ammonia = tl.Molecule.from_smiles(ammonia_smiles, name="ammonia")
+ammonia_result = tl.optfreq(ammonia)
+ammonia_thermo = tl.thermochemistry(ammonia_result)
+
+print(f"methane: S = {methane_thermo.S:.1f} J/(mol K), tabulated 186.3")
+print(f"ammonia: S = {ammonia_thermo.S:.1f} J/(mol K), tabulated 192.8")
+print(f"water:   S = {water_thermo.S:.1f} J/(mol K), tabulated 188.8")
+
+# %% [markdown]
+# Is this the order you wrote down? Methane has the most atoms and the smallest
+# entropy. The next cell splits the three entropies into the contributions of the
+# partition function; you do not need to understand its code.
+
+# %%
+tl.viz.contributions(methane_thermo, ammonia_thermo, water_thermo, quantity="S");
+
+# %% [markdown]
+# **Question.** Of the three molecules, methane has the largest moments of inertia.
+# Large moments of inertia mean many populated rotational levels. Why does methane
+# nevertheless have the smallest rotational entropy?
+
+# %% [markdown] answer
+# Because of its symmetry. Methane is a regular tetrahedron: 12 rotations, the
+# identity included, turn it into itself; for ammonia there are 3, for water 2.
+# Orientations that differ only by such a rotation are the same state and are
+# counted once, so the rotational partition function is divided by the symmetry
+# number $\sigma$ = 12, 3 or 2. The other contributions differ little: translation
+# depends only on the mass and varies by 1.4 J/(mol K) between the three gases, and
+# the vibrations are hardly excited at 298 K (less than 0.4 J/(mol K)).
+
+# %% [markdown]
+# ## Reading the code
+#
+# Look at the first code cell again. It contains most of the Python of this workshop:
+#
+# - `import thermolab as tl` loads the ThermoLab package under the short name `tl`.
+# - `water = ...` gives a result the name `water`. Every later cell can use this name.
+# - `"O"` in quotes is text. Without quotes, Python looks for something named `O`.
+# - `tl.optfreq(water)` calls a function: its name, then its input in parentheses. The dot says that `optfreq` belongs to `tl`.
+# - `water_thermo.S` reads one value of a result, here the entropy; `.H` and `.G` are the enthalpy and the free energy.
+# - `print(f"... {water_thermo.S:.1f} ...")` prints text with a number in it, rounded to one decimal. These lines are always given.
+# - Text after `#` is a comment for the reader.
+#
+# Python knows only the cells that have been run. After you change a cell, run it
+# again, and then the cells below that use its results.
+#
+# ## Calculating
+#
+# `import numpy as np` loads NumPy, the package for numerical calculations, under
+# the short name `np`; it supplies the natural logarithm `np.log` and the square
+# root `np.sqrt`. The second line makes the Boltzmann constant and the Avogadro
+# constant available under the names `K_B` and `N_A`, in SI units.
+
+# %%
+import numpy as np
+from thermolab.constants import K_B, N_A
+
+T = 298.15  # K
+print(N_A * K_B)  # N k_B for one mole, in J/(mol K)
+print(N_A * K_B * T / 1000)  # N k_B T in kJ/mol
+print(N_A * K_B * T * np.log(10) / 1000)  # N k_B T ln 10 in kJ/mol
+
+# %% [markdown]
+# The last number is worth remembering: at 298 K, a change of $\Delta G$ by 5.7 kJ/mol
+# changes an equilibrium constant by a factor of 10. Change `T` and run the cell again.
+#
+# Python is strict about spelling:
+#
+# | Write | Not | Reason |
+# |---|---|---|
+# | `298.15` | `298,15` | decimal point, not comma |
+# | `2 * T` | `2T` | the multiplication sign is always written |
+# | `10**3` | `10^3` | `**` is the power; `^` means something else (`10^3` gives 9) |
+# | `1.0e5` | `1.0*10e5` | `e5` already means $\times 10^5$ |
+# | `K_B` | `k_B` | capital and small letters are different |
+#
+# An error message does no harm: correct the cell and run it again.
+#
+# ### Exercise · Entropy and symmetry
+#
+# The symmetry number $\sigma$ contributes $-N k_\mathrm{B}\ln\sigma$ to the entropy. The
+# line for water ($\sigma = 2$) is given. Write the lines for ammonia ($\sigma = 3$) and
+# methane ($\sigma = 12$). The cell then prints the entropies without this contribution.
+
+# %%
+# HINT: Follow the line for water; only the number in the logarithm changes.
+dS_water = -N_A * K_B * np.log(2)  # J/(mol K)
+dS_ammonia = -N_A * K_B * np.log(3)  # BLANK
+dS_methane = -N_A * K_B * np.log(12)  # BLANK
+
+print(f"methane: contribution of σ {dS_methane:.1f}, S without it {methane_thermo.S - dS_methane:.1f} J/(mol K)")
+print(f"ammonia: contribution of σ {dS_ammonia:.1f}, S without it {ammonia_thermo.S - dS_ammonia:.1f} J/(mol K)")
+print(f"water:   contribution of σ {dS_water:.1f}, S without it {water_thermo.S - dS_water:.1f} J/(mol K)")
+
+# %% [markdown]
+# Without $\sigma$ the order would follow the number of atoms, and the value for
+# methane would be too large by 20.7 J/(mol K). At 298 K, leaving out $\sigma$ shifts
+# $G$ of methane by 6.2 kJ/mol and changes the equilibrium constant of a reaction that
+# forms one methane molecule by a factor of 12.
+#
+# This is the question of the workshop: **how large is the effect of each model
+# assumption on $G$?**
+#
+# ## If something breaks
+#
+# Most problems come from cells that ran in a different order than they appear.
+#
+# 1. Click on the cell where you want to continue.
+# 2. Choose **Kernel → Restart Kernel and Run up to Selected Cell** in the menu.
+#
+# This starts Python afresh and runs all cells above, in order. Finished calculations
+# are stored, so it takes seconds. It stops at an unfinished exercise: complete it, or
+# copy the code from **Solution** (inside the last hint) into the exercise cell.
+#
+# A text cell that suddenly shows its raw text, with `#` and `$` signs, was
+# double-clicked. `Shift + Enter` shows it formatted again; nothing is lost.
+#
+# ## Continue
+#
+# Go to [Part 1 · From structure to $G$](01_structure_to_G.ipynb). Work at your own
+# pace; nobody has to finish a part within a session.
+#
+# The boxes below are for looking things up. You do not need to read them now.
+
+# %% [markdown] answer: The parts of the workshop
 # | Part | Topic |
 # |---|---|
 # | [1](01_structure_to_G.ipynb) | From structure to $G$ |
@@ -25,248 +189,51 @@
 # | [8](08_failures.ipynb) | When calculations go wrong |
 # | [9](09_project.ipynb) | Your own project (optional, for afterwards) |
 #
-# ## How the notebooks work
-#
-# **Work at your own pace.** Nobody has to finish a part within a session: the
-# next time, continue where you stopped. Calculations are cached, so reopening a
-# notebook and running it from the top takes seconds.
-#
-# - Run a cell with `Shift + Enter`. Run the cells in order, from the top.
-# - Exercises have a heading with a number, such as **Exercise 1.3 · Symmetry number**. In the exercise cell, each `...  # TODO (exercise 1.3)` marks code for you to write.
-# - Directly below each exercise cell, a cell `tl.help("1.3")` shows a button: it gives a hint, then a second hint where there is one, then the solution. Try the exercise first, then the hints: you learn most from the exercises you solve yourself. Solved notebooks are in the folder `solutions`.
-# - Questions in the text have their answer directly below them, collapsed: click on **Answer** to open it after you have thought about the question.
-# - Sections marked **optional** deepen the main line; **Going further (open)** at the end of each part collects open questions for those who are done early.
-# - All calculations use the semiempirical method GFN2-xTB unless stated otherwise;
-#   one molecule takes seconds. Where accuracy matters, the notebooks compare with
-#   density functional theory, coupled-cluster theory and measurements.
-#
-# ## If something breaks
-#
-# Most problems come from cells that ran in a different order than they appear,
-# or from a cell that was changed but not run again.
-#
-# 1. Click on the cell where you want to continue.
-# 2. Choose **Kernel → Restart Kernel and Run up to Selected Cell** in the menu.
-#
-# This starts Python afresh and runs all cells above, in order. Because
-# calculations are cached, it takes seconds. The toolbar button ⟳ only restarts;
-# after it, run the cells from the top.
-#
-# Below many error messages, ThermoLab adds a short note on the likely cause. An
-# unfinished exercise cell stops with an error, and **Run up to Selected Cell**
-# stops there as well. To skip an exercise, run `tl.solution("1.3")` (with its
-# number), copy the printed code into the exercise cell and run it.
+# Sections marked **optional** and **Going further** at the end of a part are for those
+# who are done early. Calculations use the semiempirical method GFN2-xTB unless stated
+# otherwise.
 
-# %% [markdown]
-# ## Check the installation
-#
-# `import thermolab as tl` loads the ThermoLab package under the short name `tl`;
-# `tl.check()` is then its function `check`. It lists the programs that ThermoLab
-# uses and computes two small molecules. The output must end with `All good.`; if
-# it ends otherwise or with an error, show it to the instructor.
-
-# %%
-import thermolab as tl
-
-tl.check()
-
-# %% [markdown]
-# ## A first calculation
-#
-# The next cell runs the complete chain of this workshop for water: build the
-# molecule, optimise its geometry and compute its vibrations, evaluate the
-# partition functions. It is a preview and a check that everything works. You are
-# not expected to understand the code line by line yet: the Python introduction
-# below explains the pieces, and Part 1 explains the physics. `"O"` describes water
-# as a SMILES string (section *SMILES* below).
-
-# %%
-water = tl.Molecule.from_smiles("O", name="water")
-water_result = tl.optfreq(water)
-water_thermo = tl.thermochemistry(water_result)
-water_thermo
-
-# %% [markdown]
-# The next cell shows the optimised structure in 3D: drag with the mouse to rotate
-# it, scroll to zoom.
-
-# %%
-tl.viz.view(water_result)
-
-# %% [markdown]
-# ## A short introduction to Python
-#
-# If you have not used Python before, work through this section: the exercises
-# build on it. If you know Python, skim it for the names used in the notebooks.
-# Run the cells and change the numbers.
-#
-# **Numbers, names, arithmetic.** `=` gives a value a name. Decimal numbers have a
-# point, not a comma: `298.15`. The multiplication sign `*` is always written
-# (`2 * T`, never `2T`); `**` is a power (`10**3`), and `1.0e5` means $1.0\times10^{5}$.
-# Text after `#` is a comment. Text that Python should keep as text is written in
-# quotes, `"O"`; without quotes, Python reads it as a name.
-
-# %%
-T = 298.15          # temperature in K
-p = 1.0e5           # pressure in Pa
-volume = 0.5**3     # a cube of 50 cm edge length, in m³
-T / 2, p * volume   # the last line of a cell is shown
-
-# %% [markdown]
-# **Functions from NumPy.** `import numpy as np` loads NumPy, the package for
-# numerical calculations, under the short name `np`. It provides the square root,
-# the logarithm (natural!), the exponential and $\pi$. `print` shows several values in
-# one line:
-
-# %%
-import numpy as np
-
-print(np.sqrt(2.0), np.log(10.0), np.exp(1.0), np.pi)
-
-# %% [markdown]
-# **Printing with units.** An f-string, `f"..."`, inserts values into text: `{T:.2f}` inserts `T` with two decimals, `{p:.3e}` inserts `p` in scientific notation.
-# Everything else between the quotes is printed as written, also labels such as `ΔG`; the exercises give you these labels.
-
-# %%
-print(f"T = {T:.2f} K, p = {p:.3e} Pa")
-
-# %% [markdown]
-# **Several values at once.** A NumPy array holds several numbers; arithmetic acts on every element. Square brackets select one element; counting starts at 0.
-
-# %%
-wavenumbers = np.array([1595.0, 3657.0, 3756.0])   # cm⁻¹
-print(wavenumbers / 2)                             # every element is halved
-print(wavenumbers[0], wavenumbers.sum())           # first element, sum of all
-
-# %% [markdown]
-# **Objects (1): values.** The results of ThermoLab are objects: they carry their
-# data with them. A dot followed by a name reaches one of these values:
-# `water_thermo.S` is the entropy of the water calculation above, `.G` its free
-# energy, both per mole. Square brackets with a name in quotes select one
-# contribution: `water_thermo["translation"].S` is the translational entropy of
-# *one molecule*, in J/K.
-
-# %%
-print(water_thermo.S, "J/(mol K)")
-print(water_thermo.G, "kJ/mol")
-print(water_thermo["translation"].S, "J/K per molecule")
-
-# %% [markdown]
-# **Objects (2): functions.** Objects also carry functions. A function is called with
-# parentheses: `water_thermo.table()` returns the table of contributions. Values in
-# the parentheses change what the function does: the table is rounded to two
-# decimals unless you ask for another number with `digits`.
-#
-# The same dot reaches the functions of a package: `tl.optfreq` belongs to
-# ThermoLab, `np.sqrt` to NumPy.
-
-# %%
-water_table = water_thermo.table()
-water_table
-
-# %%
-water_thermo.table(digits=4)
-
-# %% [markdown]
-# **Your own function.** `def` names a recipe; the indented lines belong to it.
-# The text in triple quotes directly below the `def` line is the *docstring*: it
-# says what the function does, and Python shows it as the function's help.
-# `return` hands the result back to the line that called the function.
-
-# %%
-def celsius(T):
-    """Temperature in °C for a temperature in K."""
-    return T - 273.15
-
-
-celsius(298.15)
-
-# %% [markdown]
-# **Help.** A question mark after a name shows its documentation: the docstring and
-# the values the function accepts. Run the next cell; then try `celsius?` and
-# `tl.optfreq?` in it. The Tab key completes names: type `water_thermo.` and press Tab.
-
-# %%
-tl.thermochemistry?
-
-# %% [markdown]
-# ## SMILES
-#
-# A SMILES string writes a molecule as one line of text. ThermoLab builds a
-# three-dimensional structure from it. The rules needed in this workshop:
-#
-# - Atoms are written with their element symbols: `C`, `N`, `O`, `Cl`.
-# - Hydrogen atoms are implicit: each atom gets as many as its usual valence requires (`C` is methane, CH₄).
-# - Single bonds are implicit; `=` is a double, `#` a triple bond (`C=C` ethene, `C#N` hydrogen cyanide).
+# %% [markdown] answer: SMILES
+# - Atoms are written with their element symbols: `C`, `N`, `O`, `Cl`. No counts: `C` is methane, `CH4` is not a SMILES string.
+# - Hydrogen atoms and single bonds are left out; `=` is a double, `#` a triple bond.
 # - Branches stand in parentheses: `CC(=O)O` is acetic acid, CH₃–C(=O)–OH.
 # - Rings are closed by two equal digits: `C1CCCCC1` is cyclohexane.
 # - Lowercase letters are aromatic atoms: `c1ccccc1` is benzene.
-# - Charges and unusual valences stand in square brackets: `[OH-]` hydroxide, `[NH4+]` ammonium.
-# - In Python, a SMILES string is text and is written in quotes: `"CC(=O)O"`.
+# - Charges and explicit hydrogen atoms stand in square brackets: `[OH-]`, `[NH4+]`, `[HH]`.
+# - In Python, a SMILES string is written in quotes: `"CC(=O)O"`.
 #
-# | SMILES | Molecule |
-# |---|---|
-# | `O` | water, H₂O |
-# | `N` | ammonia, NH₃ |
-# | `C` | methane, CH₄ |
-# | `CC` | ethane, C₂H₆ |
-# | `C=C` | ethene, C₂H₄ |
-# | `C#N` | hydrogen cyanide, HCN |
-# | `O=C=O` | carbon dioxide, CO₂ |
-# | `c1ccccc1` | benzene, C₆H₆ |
+# | SMILES | Molecule | SMILES | Molecule |
+# |---|---|---|---|
+# | `O` | water, H₂O | `C=C` | ethene, C₂H₄ |
+# | `N` | ammonia, NH₃ | `C#N` | hydrogen cyanide, HCN |
+# | `C` | methane, CH₄ | `O=C=O` | carbon dioxide, CO₂ |
+# | `CC` | ethane, C₂H₆ | `c1ccccc1` | benzene, C₆H₆ |
 #
-# Always look at the structure: the 3D view is the standard check that a SMILES
-# string describes the intended molecule. Change the string in the next cell and
-# run it again.
+# Always look at the 3D view: it shows whether the string describes the intended molecule.
 
-# %%
-acetic_acid = tl.Molecule.from_smiles("CC(=O)O", name="acetic acid")
-tl.viz.view(acetic_acid)
-
-# %% [markdown]
-# ## Constants and units
-#
-# All formulas of the lecture are evaluated in SI units per molecule (as
-# `water_thermo["translation"].S`). The constants
-# are defined in `thermolab.constants`. In a notebook, a line such as
-# `from thermolab.constants import K_B, N_A` makes them available under the names
-# in the first column; each part imports the ones it needs in its first code cell.
+# %% [markdown] answer: Constants and units
+# A line such as `from thermolab.constants import K_B, N_A` makes constants available
+# in a notebook under the names of the first column; each part does this in its
+# first code cell.
 #
 # | Name | Meaning | Value |
 # |---|---|---|
 # | `K_B` | Boltzmann constant $k_\mathrm{B}$ | $1.380649\times10^{-23}$ J/K |
 # | `H` | Planck constant $h$ | $6.62607015\times10^{-34}$ J s |
-# | `N_A` | Avogadro constant | $6.02214076\times10^{23}$ mol⁻¹ |
-# | `R` | $N_\mathrm{A} k_\mathrm{B}$, for values per mole | 8.314 J/(mol K) |
+# | `N_A` | Avogadro constant $N_\mathrm{A}$ | $6.02214076\times10^{23}$ mol⁻¹ |
+# | `R` | $N_\mathrm{A} k_\mathrm{B}$ | 8.314 J/(mol K) |
 # | `AMU` | atomic mass unit | $1.66054\times10^{-27}$ kg |
-# | `C_CM` | speed of light in cm/s: wavenumber → frequency, $\nu = c\tilde\nu$ | $2.998\times10^{10}$ cm/s |
+# | `ANGSTROM` | 1 Å in m | $10^{-10}$ m |
 # | `HARTREE_KJ_PER_MOL` | 1 Hartree in kJ/mol | 2625.5 |
 #
 # Tables and printed results are per mole: kJ/mol for energies, J/(mol K) for entropies.
-# The name `H` is the Planck constant; `.H` after a result, as in `water_thermo.H`,
-# is the enthalpy, and the column `H / kJ/mol` of a table holds enthalpies.
+# `H` alone is the Planck constant; `.H` after a result, as in `water_thermo.H`, is the
+# enthalpy.
 
-# %% [markdown]
-# ## How an exercise works
-#
-# Replace each `...` (the three dots) by your code and run the cell. Names, print
-# lines and labels are given. If you are stuck, run the cell below the exercise.
-#
-# ### Exercise · Thermal energy
-#
-# Compute $N k_\mathrm{B} T$ for $N = N_\mathrm{A}$ molecules at 298.15 K, in kJ/mol.
-# You should get 2.48 kJ/mol.
-
-# %%
-from thermolab.constants import K_B, N_A
-
-T = 298.15  # K
-
-# HINT: N k_B T is a product of three factors. For one mole, N is the Avogadro constant, which the first line imports as N_A.
-# HINT: Multiply N_A, K_B and T with *. The product is in J/mol; divide it by 1000 to get kJ/mol.
-NkT = N_A * K_B * T / 1000  # BLANK
-
-print(f"N k_B T = {NkT:.2f} kJ/mol")
-
-# %% [markdown]
-# Continue with [Part 1](01_structure_to_G.ipynb).
+# %% [markdown] answer: Notebook and Python, further details
+# - **New cell:** the button `+` in the toolbar adds an empty cell below the selected one.
+# - **Help:** a name followed by a question mark, as `tl.thermochemistry?`, shows what a function does and which options it has.
+# - **Options:** `tl.thermochemistry(water_result, T=500)`: further inputs are written as `name=value`, separated by commas.
+# - **Several values:** an array holds several numbers; arithmetic acts on all of them. `values[0]` is the first one (counting starts at 0).
+# - **A function of your own:** `def name(x):`, then indented lines; the text in triple quotes below the `def` line describes the function, and `return` gives the result back.
+# - **Check of the installation:** run `tl.check()` in an empty cell. The output must end with `All good.`; otherwise show it to the instructor.

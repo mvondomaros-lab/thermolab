@@ -23,7 +23,7 @@
 #
 # - NumPy for numerical functions (`np.sqrt`, `np.log`), and `interact` for sliders;
 # - ThermoLab as `tl`; its modules `thermo` (the formulas of the contributions) and `viz` (pictures and 3D views);
-# - the constants $h$, $k_\mathrm{B}$, $N_\mathrm{A}$, $R$ and the atomic mass unit (table in Part 0).
+# - the constants $h$, $k_\mathrm{B}$, $N_\mathrm{A}$, $R$ and the atomic mass unit (table at the end of Part 0).
 
 # %%
 import numpy as np
@@ -37,7 +37,7 @@ from thermolab.constants import AMU, H, K_B, N_A, R
 # ## A structure
 #
 # A SMILES string defines which atoms are bonded; `"O"` is water (rules and
-# examples in the section *SMILES* of Part 0). `from_smiles` turns it into a rough
+# examples in the box *SMILES* at the end of Part 0). `from_smiles` turns it into a rough
 # three-dimensional guess: good enough to start from, not a result. The printout
 # is in xyz format: the number of atoms, a comment line, then each element with
 # its coordinates x, y, z in Å.
@@ -50,7 +50,8 @@ viz.view(water_guess)
 # %% [markdown]
 # ## Optimisation
 #
-# The electronic-structure method supplies the potential energy surface
+# The electronic-structure method, here the semiempirical method GFN2-xTB, supplies
+# the potential energy surface
 # $\varepsilon_\text{el}(\text{nuclear positions})$. Optimisation moves the nuclei
 # to its nearest minimum. Everything that follows refers to this minimum.
 # `water_optimised.molecule` is the optimised structure; `distance(0, 1)` is the
@@ -73,7 +74,9 @@ print(f"optimised: r(OH) = {water_optimised.molecule.distance(0, 1):.4f} Å, ang
 # The second derivatives of the energy at the minimum (the Hessian) give the
 # normal modes and their wavenumbers $\tilde\nu$. A nonlinear molecule of $n$ atoms
 # has $3n - 6$ of them. `optfreq` performs the optimisation and this step together.
-# `np.round(values, 1)` rounds to one decimal for printing.
+# `water_result.frequencies` is an *array*: it holds several numbers, arithmetic acts
+# on each of them, and `[0]` selects the first one (counting starts at 0).
+# `np.round(values, 1)` rounds every number to one decimal for printing.
 
 # %%
 water_result = tl.optfreq(water_guess)
@@ -123,7 +126,10 @@ print(f"T = {T_try:.0f} K: x = {x:.2f}, heat capacity of the bend = {heat_capaci
 # %% [markdown]
 # ## Partition functions
 #
-# One call evaluates all four factors at $T = 298.15$ K and $p = 1$ bar:
+# One call evaluates all four factors at $T = 298.15$ K and $p = 1$ bar. A name
+# alone on the last line of a cell shows that result. Results also carry functions:
+# `water_thermo.table()` returns the table of the contributions, rounded to two
+# decimals (`table(digits=1)` rounds to one).
 
 # %%
 water_thermo = tl.thermochemistry(water_result)
@@ -166,8 +172,11 @@ viz.contributions(water_thermo, quantity="G");
 # $$\Lambda = \frac{h}{\sqrt{2\pi m k_\mathrm{B} T}},\qquad \frac{q_\text{trans}}{N} = \frac{k_\mathrm{B}T}{p\,\Lambda^3},\qquad S_\text{trans} = N k_\mathrm{B}\left(\ln\frac{q_\text{trans}}{N} + \frac{5}{2}\right).$$
 #
 # The first formula is written out as an example; write the other two. In Python,
-# `H` is $h$, `K_B` is $k_\mathrm{B}$, and `R` is $N_\mathrm{A}k_\mathrm{B}$, which
-# gives the entropy per mole; `np.log` is the natural logarithm and `**3` the third power.
+# `H` is $h$ (`.H` after a result is the enthalpy), `K_B` is $k_\mathrm{B}$, and `R`
+# is $N_\mathrm{A}k_\mathrm{B}$, which gives the entropy per mole; `np.log` is the
+# natural logarithm and `**3` the third power. The last line compares with
+# `water_thermo["translation"].S`, the translational entropy of one molecule in J/K;
+# times `N_A` it is the value per mole.
 
 # %%
 T = 298.15  # K
@@ -175,8 +184,8 @@ p = 1.0e5  # Pa
 m = water_thermo.molecule.mass * AMU  # mass of one molecule in kg
 
 wavelength = H / np.sqrt(2 * np.pi * m * K_B * T)
-# HINT: Translate the second formula symbol by symbol, as in the line for the wavelength: k_B is K_B, Λ³ is wavelength**3. The denominator p Λ³ needs parentheses.
-# HINT: For the entropy, N k_B becomes R (one mole); ln is np.log, and 5/2 can be written as 2.5.
+# HINT: Translate the second formula symbol by symbol, as in the line for the wavelength: $k_\mathrm{B}$ is `K_B`, $\Lambda^3$ is `wavelength**3`. The denominator $p\,\Lambda^3$ needs parentheses.
+# HINT: For the entropy, $N k_\mathrm{B}$ becomes `R` (one mole); ln is `np.log`, and 5/2 can be written as `2.5`.
 q_per_N = K_B * T / (p * wavelength**3)  # BLANK
 S_trans = R * (np.log(q_per_N) + 2.5)  # BLANK
 
@@ -203,8 +212,8 @@ print("point group:", water_thermo.molecule.point_group(), " σ =", sigma)
 print("Θ_rot / K:", np.round(thermo.rotational_temperatures(moments), 1))
 
 factors = np.sqrt(8 * np.pi**2 * moments * K_B * T / H**2)
-# HINT: q_rot is the square root of π, divided by σ, times the product of the three factors.
-# HINT: The entropy follows the pattern of S_trans in the previous exercise, with 1.5 instead of 2.5.
+# HINT: `q_rot` is the square root of $\pi$, divided by $\sigma$, times the product of the three factors.
+# HINT: The entropy follows the pattern of `S_trans` in the previous exercise, with `1.5` instead of `2.5`.
 q_rot = np.sqrt(np.pi) / sigma * np.prod(factors)  # BLANK
 S_rot = R * (np.log(q_rot) + 1.5)  # BLANK
 
@@ -225,17 +234,29 @@ print(f"ThermoLab: S_rot = {water_thermo['rotation'].S * N_A:.2f} J/(mol K)")
 # populated and the sum has to be evaluated term by term (see *Going further*).
 
 # %% [markdown]
-# ### Compare with the measurement
+# ### Compare with the tabulated value
 #
-# The calorimetric entropy of water vapour at 298.15 K and 1 bar is
+# The tabulated standard entropy of water vapour at 298.15 K and 1 bar is
 # $188.8\ \mathrm{J\,mol^{-1}\,K^{-1}}$.
 
 # %%
-print(f"S = {water_thermo.S:.1f} J/(mol K)  (measured 188.8)")
+print(f"S = {water_thermo.S:.1f} J/(mol K)  (tabulated 188.8)")
 
 # %% [markdown]
-# Model and measurement agree within 0.2 J/(mol K). Translation and rotation carry
-# almost all of the entropy, and they need only the mass and the geometry.
+# Model and tabulated value agree within 0.2 J/(mol K). Translation and rotation
+# carry almost all of the entropy, and they need only the mass and the geometry.
+#
+# **Question.** A calorimetric measurement integrates $C_p/T$ from near 0 K upwards
+# and adds the entropies of melting and evaporation. For water vapour it gives about
+# 185.4 J/(mol K), 3.4 J/(mol K) less than the tabulated value. Where does the
+# difference come from?
+
+# %% [markdown] answer
+# The calorimetric value sets $S = 0$ for ice at $T \to 0$, as the third law does for
+# a perfectly ordered crystal. In ice the hydrogen atoms are disordered: each oxygen
+# atom has two near and two far hydrogen atoms, and Pauling counted about $(3/2)^N$
+# such arrangements for $N$ molecules, a residual entropy of
+# $N k_\mathrm{B}\ln(3/2) = 3.37$ J/(mol K) that the calorimetric integral misses.
 
 # %% [markdown]
 # ## Temperature and pressure
@@ -292,14 +313,19 @@ print("point group:", benzene_result.molecule.point_group(), " σ =", benzene_re
 
 # %% [markdown]
 # Evaluate the thermochemistry once more with $\sigma = 1$, using the option `sigma`
-# of `tl.thermochemistry` (see `tl.thermochemistry?`), and compute how $H$, $S$ and
-# $G$ change ("$\sigma = 1$" minus "correct $\sigma$"). The first difference is
-# written out. Compare $\Delta G$ with $-N k_\mathrm{B} T \ln 12$.
+# of `tl.thermochemistry`, and compute how $H$, $S$ and $G$ change ("$\sigma = 1$"
+# minus "correct $\sigma$"). The first difference is written out. Compare $\Delta G$
+# with $-N k_\mathrm{B} T \ln 12$.
+#
+# An option is written as `name=value` in the parentheses, after the input and
+# separated from it by a comma. A question mark after a function shows its
+# description and all its options: add an empty cell with the button `+` in the
+# toolbar and run `tl.thermochemistry?` in it.
 
 # %%
 benzene_thermo = tl.thermochemistry(benzene_result)  # σ from the point group
-# HINT: An option is written in the parentheses after the result, separated by a comma, as name=value; the help of tl.thermochemistry shows the example T=500.
-# HINT: The differences follow the pattern of dH_sigma, with .S and .G instead of .H.
+# HINT: The help of `tl.thermochemistry` shows the option `T=500` as an example; `sigma` is written in the same way, after `benzene_result`.
+# HINT: The differences follow the pattern of `dH_sigma`, with `.S` and `.G` instead of `.H`.
 benzene_sigma1 = tl.thermochemistry(benzene_result, sigma=1)  # BLANK
 dH_sigma = benzene_sigma1.H - benzene_thermo.H
 dS_sigma = benzene_sigma1.S - benzene_thermo.S  # BLANK
@@ -334,8 +360,8 @@ tl.budget.table()
 # molecule.
 
 # %%
-# HINT: Follow the cells for water at the top of this notebook: tl.Molecule.from_smiles, then tl.optfreq, then tl.thermochemistry, each applied to the result of the previous line.
-# HINT: Give the molecule a name with name="CO2", as for water. The second line works on co2, the third on co2_result.
+# HINT: Follow the cells for water at the top of this notebook: `tl.Molecule.from_smiles`, then `tl.optfreq`, then `tl.thermochemistry`, each applied to the result of the previous line.
+# HINT: Give the molecule a name with `name="CO2"`, as for water. The second line works on `co2`, the third on `co2_result`.
 co2 = tl.Molecule.from_smiles("O=C=O", name="CO2")  # BLANK
 co2_result = tl.optfreq(co2)  # BLANK
 co2_thermo = tl.thermochemistry(co2_result)  # BLANK
@@ -388,7 +414,7 @@ print("wavenumbers / cm⁻¹:", np.round(d2o_result.frequencies, 1))
 # difference shows which contributions change.
 
 # %%
-# HINT: The first line follows water_thermo above, applied to d2o_result.
+# HINT: The first line follows `water_thermo` above, applied to `d2o_result`.
 # HINT: The second line is the subtraction from the text, written with the two thermochemistry results.
 d2o_thermo = tl.thermochemistry(d2o_result)  # BLANK
 isotope_difference = d2o_thermo - water_thermo  # BLANK
@@ -409,22 +435,22 @@ isotope_difference
 # %% [markdown]
 # ### Exercise · Your molecule (optional)
 #
-# Pick a small molecule from the SMILES table in Part 0, run the chain, and compare
-# the entropy with the measured value. Measured standard entropies in J/(mol K):
-# NH₃ (`N`) 192.8, CH₄ (`C`) 186.3, C₂H₄ (`C=C`) 219.3, HCN (`C#N`) 201.8.
-# Change the first two lines for another molecule.
+# Pick a small molecule from the box *SMILES* at the end of Part 0, run the chain,
+# and compare the entropy with the tabulated value. Tabulated standard entropies in
+# J/(mol K): C₂H₄ (`C=C`) 219.3, HCN (`C#N`) 201.8. Change the first two lines for
+# another molecule.
 
 # %%
-my_smiles = "N"  # ammonia
-my_measured = 192.8  # J/(mol K)
+my_smiles = "C=C"  # ethene
+my_tabulated = 219.3  # J/(mol K)
 
-# HINT: The same three steps as for CO₂, with my_smiles in place of the SMILES string.
+# HINT: The same three steps as for CO₂, with `my_smiles` in place of the SMILES string.
 my_molecule = tl.Molecule.from_smiles(my_smiles)  # BLANK
 my_result = tl.optfreq(my_molecule)  # BLANK
 my_thermo = tl.thermochemistry(my_result)  # BLANK
 
 print("point group:", my_result.molecule.point_group(), " σ =", my_result.molecule.symmetry_number)
-print(f"S = {my_thermo.S:.1f} J/(mol K), measured {my_measured} J/(mol K)")
+print(f"S = {my_thermo.S:.1f} J/(mol K), tabulated {my_tabulated} J/(mol K)")
 
 # %% [markdown]
 # ## What to take away
@@ -438,7 +464,7 @@ print(f"S = {my_thermo.S:.1f} J/(mol K), measured {my_measured} J/(mol K)")
 #   are stiff ($\Theta_\text{vib} \gg T$).
 # - A wrong symmetry number changes $G$ by $N k_\mathrm{B}T\ln\sigma$, about 6 kJ/mol for benzene.
 #
-# **Question.** The entropies above agree with measurements although the method is
+# **Question.** The entropies above agree with tabulated values although the method is
 # cheap. Which of the quantities in the table would you trust least for comparing
 # two different molecules, and why?
 

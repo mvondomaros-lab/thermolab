@@ -22,7 +22,7 @@ lab = { cmd = "jupyter lab work/00_start.ipynb", depends-on = ["work"] }
 check = "python -m thermolab"
 test = "pytest -q"
 build = "python tools/build_notebooks.py"
-test-notebooks = "python -u tools/run_notebooks.py solutions"
+test-notebooks = { cmd = "python -u tools/run_notebooks.py build/solutions", depends-on = ["build"] }
 install-kernel = "python -m ipykernel install --user --name thermolab --display-name 'Python (thermolab)'"
 
 [dependencies]
@@ -41,7 +41,7 @@ cclib = ">=1.8,<2"
 jupyterlab = ">=4.5.0,<5"
 jupyterlab-myst = ">=2.4.2,<3"
 ipywidgets = ">=8.1.8,<9"
-ipykernel = ">=6.29,<8"
+ipykernel = ">=7.4,<8"  # 7.1 occasionally loses the request after a widget cell
 py3dmol = ">=2.4,<4"
 nbclient = ">=0.10,<1"
 nbformat = ">=5.10,<6"
