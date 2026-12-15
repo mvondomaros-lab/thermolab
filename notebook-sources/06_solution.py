@@ -138,7 +138,8 @@ print(f"error: {gas_units:.1f} pKa units")
 # %% [markdown]
 # Separating the charges costs 760 kJ/mol in the gas phase; solvation returns all but
 # 164 kJ/mol of it. Density functional theory misses the measured value by 7 kJ/mol,
-# 1.3 units, and in the wrong direction: it makes the acid slightly stronger. Suspect 2 is
+# 1.3 units, which is within the uncertainty of the measurement (8 kJ/mol), and in the wrong
+# direction: it makes the acid slightly stronger. Suspect 2 is
 # cleared.
 #
 # ### Exercise: Solvation
@@ -327,12 +328,12 @@ def born_radius(radius=2.0):
 
 # %% [markdown]
 # **Question.** OH⁻ needs $a = 1.57$ Å. Is that a sensible radius? In crystals, OH⁻ behaves
-# as a sphere of radius 1.33 Å; the van der Waals radius of an oxygen atom is 1.52 Å.
+# as a sphere of radius 1.32 Å; the van der Waals radius of an oxygen atom is 1.52 Å.
 
 # %% [markdown] answer
 # As a size, yes: it is about the size of the oxygen atom that carries the charge. But it
-# is a fitted number. With the crystal radius, 1.33 Å, the Born model gives −516 kJ/mol,
-# 78 kJ/mol too much. The radius absorbs everything that the model leaves out, above all
+# is a fitted number. With the crystal radius, 1.32 Å, the Born model gives −520 kJ/mol,
+# 82 kJ/mol too much. The radius absorbs everything that the model leaves out, above all
 # the strong hydrogen bonds of the first solvation shell. An error of 0.2 Å in the radius
 # costs about 50 kJ/mol.
 
