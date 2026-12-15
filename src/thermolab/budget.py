@@ -1,19 +1,37 @@
-"""An error budget: which model assumption costs how many kJ/mol in G?
+"""An error budget: how large is the effect of each model assumption on G?
 
-Each notebook adds entries; the table persists between notebooks (stored next
-to the calculation cache) and becomes a checklist for your own projects.
+The notebooks add one entry per assumption they examine; the table grows with
+the parts you work through and becomes a checklist for your own projects.
+
+Sign convention: an entry "X instead of Y" gives G(X) - G(Y), the change of G
+(or of a reaction's Delta G) caused by using the approximation X in place of
+the better treatment Y. The factor in K is the factor (at least 1) by which
+this change raises or lowers an equilibrium constant.
+
+The entries are stored in ``budget.json`` next to the calculation cache
+(``$THERMOLAB_BUDGET`` selects another file). Entries are keyed by the
+assumption, so running a notebook again updates its entries instead of adding
+them twice. Notebooks run from a folder called ``solutions`` keep a budget of
+their own, so that the solved notebooks do not fill your table.
 """
 
 from __future__ import annotations
 
+import functools
 import json
+import math
+import os
+from pathlib import Path
 
 from . import cache
 from .reaction import factor_in_K
 
 
-def _path():
-    return cache.directory() / "budget.json"
+def _path() -> Path:
+    if "THERMOLAB_BUDGET" in os.environ:
+        return Path(os.environ["THERMOLAB_BUDGET"]).expanduser()
+    name = "budget-solutions.json" if Path.cwd().name == "solutions" else "budget.json"
+    return cache.directory() / name
 
 
 def _load() -> dict:
@@ -21,32 +39,99 @@ def _load() -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def add(assumption: str, effect: float, example: str = "", note: str = "") -> None:
-    """Record the effect on G (kJ/mol) of dropping or changing one assumption."""
+def add(
+    assumption: str, effect: float, example: str = "", note: str = "", *, part: int | None = None
+) -> None:
+    """Record the effect on G (kJ/mol) of one approximation.
+
+    ``assumption`` reads "X instead of Y"; ``effect`` is G(X) - G(Y), the change
+    caused by the approximation X. ``part`` is the number of the notebook; the
+    table is ordered by it. An effect that is not a finite number (e.g. from an
+    empty table) is refused.
+    """
+    effect = float(effect)
+    if not math.isfinite(effect):
+        raise ValueError(
+            f"The effect of {assumption!r} is {effect}, not a number. The values it is "
+            "computed from are incomplete, probably because an exercise above is unfinished."
+        )
     entries = _load()
-    entries[assumption] = {"effect": float(effect), "example": example, "note": note}
+    entries[assumption] = {"part": part, "effect": effect, "example": example, "note": note}
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(entries, indent=1))
 
 
-def table(T: float = 298.15):
-    """All entries so far, with the factor in K each one corresponds to."""
+def _factor_text(factor: float) -> str:
+    """1.27, 5.4, 56, 9.9e33: readable at a glance."""
+    if factor < 2:
+        return f"{factor:.2f}"
+    if factor < 10:
+        return f"{factor:.1f}"
+    if factor < 1e4:
+        return f"{factor:.0f}"
+    mantissa, exponent = f"{factor:.1e}".split("e")
+    return f"{mantissa}e{int(exponent)}"
+
+
+@functools.cache
+def _table_class():
     import pandas as pd
 
+    class BudgetTable(pd.DataFrame):
+        """A table that shows its notes in full."""
+
+        @property
+        def _constructor(self):
+            return pd.DataFrame
+
+        def _repr_html_(self):
+            with pd.option_context("display.max_colwidth", None, "display.width", None):
+                return super()._repr_html_()
+
+        def __repr__(self):
+            with pd.option_context("display.max_colwidth", None, "display.width", None):
+                return super().__repr__()
+
+    return BudgetTable
+
+
+def table(T: float = 298.15, digits: int | None = 2):
+    """All entries so far, ordered by part, with the factor in K each one corresponds to.
+
+    Values are rounded to ``digits`` decimals; ``digits=None`` keeps them unrounded
+    and the factor in K as a number.
+    """
+    import pandas as pd
+
+    entries = _load()
+    order = sorted(
+        entries,
+        key=lambda name: (entries[name].get("part") is None, entries[name].get("part") or 0),
+    )
     rows = [
         {
             "assumption": name,
-            "effect on G / kJ/mol": entry["effect"],
-            "factor in K": max(factor_in_K(entry["effect"], T), factor_in_K(-entry["effect"], T)),
-            "example": entry["example"],
-            "note": entry["note"],
+            "part": entries[name].get("part"),
+            "effect on G / kJ/mol": entries[name]["effect"],
+            "factor in K": max(
+                factor_in_K(entries[name]["effect"], T), factor_in_K(-entries[name]["effect"], T)
+            ),
+            "example": entries[name]["example"],
+            "note": entries[name]["note"],
         }
-        for name, entry in _load().items()
+        for name in order
     ]
-    columns = ["assumption", "effect on G / kJ/mol", "factor in K", "example", "note"]
-    return pd.DataFrame(rows, columns=columns).set_index("assumption")
+    columns = ["assumption", "part", "effect on G / kJ/mol", "factor in K", "example", "note"]
+    frame = pd.DataFrame(rows, columns=columns).set_index("assumption")
+    frame["part"] = frame["part"].astype("Int64")
+    if digits is None:
+        return frame
+    frame = frame.round(digits)
+    frame["factor in K"] = [_factor_text(f) for f in frame["factor in K"]]
+    return _table_class()(frame)
 
 
 def reset() -> None:
+    """Delete all entries."""
     _path().unlink(missing_ok=True)

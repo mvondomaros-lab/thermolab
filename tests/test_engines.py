@@ -75,6 +75,12 @@ def test_butane_conformers_and_scan():
     assert gauche.molecule.is_chiral and list(ensemble.degeneracies) == [1, 2]
     refined = tl.refine(ensemble)
     assert 1.5 < refined.relative[1] < 4.5  # gauche above anti; lecture: 2.8 kJ/mol
+    table = refined.table()
+    assert table["point group"].tolist() == ["C2h", "C2"] and table["counted"].tolist() == [1, 2]
+    # The cache key ignores names: a second search under another name keeps that name.
+    named = tl.conformers(tl.Molecule.from_smiles("CCCC", name="butane"))
+    assert [m.name for m in named.members] == ["butane #1", "butane #2"]
+    assert tl.refine(named).table().index.tolist() == ["butane #1", "butane #2"]
     assert refined.G < refined.G_min
 
     angles, energies, structures = tl.scan(anti, (0, 1, 2, 3), steps=13)
@@ -89,3 +95,23 @@ def test_docking_finds_the_cyclic_formic_acid_dimer():
     binding = (dimer.energy - 2 * acid.energy) * HARTREE_KJ_PER_MOL
     assert binding < -60  # two hydrogen bonds
     assert dimer.molecule.natoms == 10 and (dimer.frequencies[:6] > 50).all()
+
+
+def test_docking_seed_selects_other_placements():
+    from thermolab.engines import conformers as searcher
+
+    acid = tl.optfreq("OC=O")
+    for seed in (1, 3):
+        cached = tl.dock(acid, acid, number=1, seed=seed)
+        direct = searcher.dock(acid.molecule, acid.molecule, number=1, seed=seed)[0]
+        assert cached.energy == pytest.approx(direct.energy, abs=1e-8)
+    assert tl.dock(acid, acid, number=1, seed=3).energy == pytest.approx(cached.energy)  # from the cache
+
+
+def test_scan_starting_at_180_degrees_moves():
+    # The OH torsion of phenol: H-O-C-C is 180 degrees for one ring carbon, 0 for the other.
+    phenol = tl.optfreq("Oc1ccccc1")
+    _, trans, _ = tl.scan(phenol, (7, 0, 1, 2), steps=7, span=180)
+    _, cis, _ = tl.scan(phenol, (7, 0, 1, 6), steps=7, span=180)
+    assert 15 < trans.max() < 35
+    assert trans.max() == pytest.approx(cis.max(), abs=0.5)

@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import thermolab as tl
+from thermolab import thermo
 from thermolab.constants import HARTREE_KJ_PER_MOL, R
 
 T0 = 298.15
@@ -21,6 +22,19 @@ def test_two_gauche_one_anti():
     assert compact.populations[1] == pytest.approx(p_anti)
     assert compact.S_conf == pytest.approx(explicit.S_conf)
     assert compact.G == pytest.approx(explicit.G)
+
+
+def test_ensemble_table_columns():
+    # Labels as members: no point group; degeneracies give the column "counted".
+    compact = tl.Ensemble(("gauche", "anti"), [0.0, 2.4], degeneracies=[2, 1])
+    table = compact.table()
+    assert list(table.columns) == ["counted", "dG / kJ/mol", "p"]
+    assert list(table["counted"]) == [2, 1]
+    assert list(tl.Ensemble(("a", "b"), [0.0, 1.0]).table().columns) == ["dG / kJ/mol", "p"]
+    # Molecules as members: point group and symmetry number are added.
+    water = tl.Molecule(("O", "H", "H"), [[0, 0, 0.117], [0, 0.757, -0.469], [0, -0.757, -0.469]])
+    with_molecules = tl.Ensemble((water,), [0.0])
+    assert with_molecules.table()[["point group", "σ"]].iloc[0].tolist() == ["C2v", 2]
 
 
 def test_ensemble_identities_and_bounds():
@@ -38,7 +52,7 @@ def test_ensemble_identities_and_bounds():
     assert ens.at(1e6).populations == pytest.approx(np.full(7, 1 / 7), rel=1e-3)
 
 
-def test_standard_state_and_yardstick():
+def test_standard_state_and_decade():
     assert tl.standard_state_shift() == pytest.approx(7.96, abs=0.005)
     assert tl.decade() == pytest.approx(5.708, abs=0.001)
     assert tl.factor_in_K(-tl.decade()) == pytest.approx(10.0)
@@ -76,3 +90,27 @@ def test_equation_parser():
     assert parse_equation("CO + H2O ⇌ CO2 + H2")["CO2"] == 1
     with pytest.raises(ValueError):
         parse_equation("A + B")
+
+
+def test_readable_input_errors():
+    # Nested lists, mismatched counts and unfinished exercises name the pattern.
+    members = ["anti", "gauche"]
+    with pytest.raises(TypeError, match="pattern is tl.Ensemble"):
+        tl.Ensemble([members], [[0.0, 2.4]], T0, degeneracies=[1, 2])
+    with pytest.raises(TypeError, match="one count per member"):
+        tl.Ensemble(members, [0.0, 2.4], T0, degeneracies=[1])
+    with pytest.raises(TypeError, match="Ellipsis"):
+        tl.Ensemble(members, ..., T0)
+    with pytest.raises(TypeError, match="conformer search"):
+        tl.refine(members)
+    # Equations: names not in the dictionary and malformed arrows.
+    species = {"A": SimpleNamespace(G=0.0, H=0.0, S=0.0, T=T0)}
+    with pytest.raises(ValueError, match="Its names are: A"):
+        tl.Reaction("A -> B", species).dG
+    with pytest.raises(ValueError, match="Write it as"):
+        tl.Reaction("2 H2O --> H3O+ + OH-", species).dG
+    # Results and contributions are not numbers.
+    with pytest.raises(TypeError, match=r"\.energy"):
+        tl.reference.load("water") - tl.reference.load("water")
+    with pytest.raises(TypeError, match=r"\.S"):
+        thermo.free_rotor(5e-47, T0, sigma=3) * 6e23

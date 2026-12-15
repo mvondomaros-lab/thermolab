@@ -52,11 +52,23 @@ def test_table_adds_up():
     th = tl.thermochemistry(
         molecule=molecule, frequencies=entry["freqs_cm"], energy=entry["energy"]
     )
-    total = th.table().loc["total"]
+    total = th.table(digits=None).loc["total"]
     assert total["H / kJ/mol"] == pytest.approx(th.H)
     assert total["G / kJ/mol"] == pytest.approx(th.G)
     assert total["S / J/(mol K)"] == pytest.approx(th.S)
-    assert len(th.modes()) == 3
+    assert len(th.mode_table()) == 3
+
+
+def test_tables_round_to_two_digits_by_default():
+    entry, molecule = species("H2O")
+    th = tl.thermochemistry(
+        molecule=molecule, frequencies=entry["freqs_cm"], energy=entry["energy"]
+    )
+    rounded, exact = th.table(), th.table(digits=None)
+    assert (rounded == exact.round(2)).all().all()
+    assert (exact != exact.round(2)).any().any()
+    assert (th.table(digits=4) == exact.round(4)).all().all()
+    assert (th.mode_table() == th.mode_table(digits=None).round(2)).all().all()
 
 
 def test_sackur_tetrode_argon():
@@ -188,3 +200,43 @@ def test_replacing_a_mode():
     expected = base.S + (rotor.S - thermo.oscillator_entropy(mode, T0)) * N_A
     assert swapped.S == pytest.approx(expected)
     assert "free rotor" in swapped.table().index
+
+
+# ------------------------------------------------------------- refused input
+
+
+def test_results_without_matching_frequencies_are_refused():
+    from thermolab.engines.base import Result
+
+    entry, molecule = species("H2O")
+    with pytest.raises(TypeError, match="has no frequencies"):
+        tl.thermochemistry(Result(molecule, -76.0))
+    with pytest.raises(TypeError, match="has 3 vibrational modes .* but 6 wavenumbers"):
+        tl.thermochemistry(molecule=molecule, frequencies=[*entry["freqs_cm"]] * 2)
+    with pytest.raises(TypeError, match="energy= needs a number"):
+        tl.thermochemistry(molecule=molecule, frequencies=entry["freqs_cm"], energy=Result(molecule, -76.0))
+    with pytest.raises(TypeError, match="replace= needs a dictionary"):
+        tl.thermochemistry(molecule=molecule, frequencies=entry["freqs_cm"], replace=thermo.free_rotor(METHYL, T0))
+    with pytest.raises(TypeError, match="number in Pa"):
+        tl.thermochemistry(molecule=molecule, frequencies=entry["freqs_cm"], p="1 atm")
+    for wrong, close in (("Grimme", "grimme"), (298.15, None)):
+        with pytest.raises(ValueError, match="vib= names the vibrational model") as error:
+            tl.thermochemistry(molecule=molecule, frequencies=entry["freqs_cm"], vib=wrong)
+        assert (f'Did you mean "{close}"' in str(error.value)) == (close is not None)
+
+
+def test_warnings_name_the_molecule_and_point_at_the_caller():
+    entry, molecule = species("H2O")
+    with pytest.warns(tl.ThermoWarning, match=r"^H2O: 1 mode\(s\) below 100 1/cm \(30\)") as record:
+        tl.thermochemistry(molecule=molecule, frequencies=[30.0, *entry["freqs_cm"][1:]])
+    assert record[0].filename == __file__
+
+
+def test_barrier_in_the_wrong_unit_is_refused():
+    with pytest.raises(ValueError, match="J per molecule .* looks like kJ/mol"):
+        thermo.hindered_rotor(10.6, METHYL, T0)
+    with pytest.raises(ValueError, match="J per molecule"):
+        thermo.torsion_wavenumber(10.6, METHYL)
+    with pytest.raises(ValueError, match="kg m²"):
+        thermo.free_rotor(1.6, T0, sigma=3)
+    assert thermo.hindered_rotor(10.6e3 / N_A, METHYL, T0).S > 0

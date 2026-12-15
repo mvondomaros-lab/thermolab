@@ -1,7 +1,7 @@
-"""thermolab: transparent computational thermochemistry.
+"""ThermoLab: molecular thermochemistry for a Jupyter workshop.
 
-From a structure and its vibrational wavenumbers to U, H, S and G, with every
-model assumption visible and exchangeable.
+From a structure and its vibrational wavenumbers to U, H, S and G of an ideal
+gas, with exchangeable models for each contribution.
 """
 
 from . import budget, cache, constants, reference, rotor, thermo, viz
@@ -18,7 +18,7 @@ from .calc import (
     to_minimum,
 )
 from .engines.base import EngineError, Result
-from .exercises import hint, solution
+from .exercises import help, hint, install_todo_note, solution
 from .io import example, read
 from .ensemble import Ensemble, conformational_entropy, ensemble_free_energy, populations
 from .molecule import Molecule, symmetry_number_of
@@ -27,14 +27,29 @@ from .thermo import Thermochemistry, ThermoWarning, thermochemistry
 
 __version__ = "0.3.0"
 
+install_todo_note()
+
+
+def check() -> None:
+    """Check the installation: list the programs, then compute water and butane.
+
+    The output ends with "All good." if everything works.
+    """
+    from .__main__ import main
+
+    main()
+
+
 __all__ = [
     "EngineError",
     "Result",
     "budget",
+    "check",
     "cache",
     "viz",
     "conformers",
     "frequencies",
+    "help",
     "hint",
     "microsolvate",
     "optfreq",

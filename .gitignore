@@ -14,3 +14,4 @@ dist/
 
 # your working copies of the notebooks
 work/
+work-backup-*/

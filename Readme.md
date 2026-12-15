@@ -1,66 +1,75 @@
-# thermolab
+# ThermoLab
 
-Transparent computational thermochemistry: from a molecular structure and its
-vibrational wavenumbers to U, H, S and G, with every model assumption visible
-and exchangeable.
+ThermoLab is a teaching workshop in computational thermochemistry: ten Jupyter
+notebooks that take a molecule from its structure and vibrational wavenumbers
+to U, H, S and G, and then to reaction free energies, conformer ensembles and
+free energies in solution. Behind the notebooks is a small Python package,
+`thermolab`, in which each contribution to the partition function is a short,
+readable function. After the workshop, the package can be used on its own for
+small molecules.
 
-thermolab is two things:
+**Background.** The notebooks assume a course in statistical thermodynamics:
+partition functions, the ideal gas and the rigid-rotor harmonic-oscillator
+(RRHO) model. No programming experience is needed for the workshop; part 0
+introduces the Python that the later parts use.
 
-- **a workshop**: guided notebooks with examples, sliders and exercises
-  (`notebooks/`);
-- **a small Python package** for your own calculations afterwards.
+Students of the Marburg lecture: the steps for the university JupyterHub are in
+[Marburg: the workshop on the university JupyterHub](#marburg-the-workshop-on-the-university-jupyterhub).
 
-```python
-import thermolab as tl
+## Requirements
 
-butane = tl.Molecule.from_smiles("CCCC")
-result = tl.optfreq(butane)                      # optimise, then frequencies (GFN2-xTB)
-thermo = tl.thermochemistry(result, vib="grimme")
-thermo.table()                                   # contributions to H, S, G
+- Linux (x86-64) or macOS on Apple silicon. On Windows, install
+  [WSL](https://learn.microsoft.com/windows/wsl/install) with Ubuntu and follow
+  the Linux instructions inside the Ubuntu terminal.
+- `git`, `curl` and `bash`.
+- About 3 GB of disk space.
+- An internet connection during installation.
 
-ensemble = tl.refine(tl.conformers(butane))      # all conformers, each with its G
-ensemble.G, ensemble.S_conf
+All other software (Python, xtb, PySCF, RDKit, JupyterLab, …) is installed by
+[pixi](https://pixi.sh) into a self-contained environment inside the ThermoLab
+folder.
+
+## Installation
+
+**One line.** Paste this into a terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mvondomaros-lab/thermolab/main/install.sh | bash
 ```
 
-## Workshop: first steps
+The script installs pixi if necessary, clones the repository to `~/thermolab`,
+creates the environment (a few minutes the first time), registers the Jupyter
+kernel **Python (thermolab)**, runs a self-test and copies the notebooks to
+`~/thermolab/work`. The variable `THERMOLAB_HOME` selects another folder.
 
-1. **Open a terminal.**
-   - JupyterHub (<https://jupyter.uni-marburg.de>): log in, start your server,
-     then *File → New → Terminal*.
-   - Your own computer (Linux or macOS): any terminal. On Windows, use the
-     JupyterHub.
-2. **Paste this line** and press Enter:
+**By hand.** With [pixi](https://pixi.sh) installed:
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/mvondomaros-lab/thermolab/main/install.sh | bash
-   ```
+```bash
+git clone https://github.com/mvondomaros-lab/thermolab.git ~/thermolab
+cd ~/thermolab
+pixi install
+pixi run check    # self-test
+pixi run lab      # copies the notebooks to work/ and opens JupyterLab
+```
 
-   It installs [pixi](https://pixi.sh) if necessary, downloads thermolab to
-   `~/thermolab`, creates the environment (xtb, PySCF, RDKit, JupyterLab, …),
-   registers the Jupyter kernel **Python (thermolab)** and runs a self-test:
-   about one minute on the JupyterHub, a few minutes on a laptop (3 GB of disk
-   space, internet needed for this step only).
-3. **Open the first notebook.**
-   - JupyterHub: in the file browser open `thermolab/work/00_start.ipynb` and
-     select the kernel *Python (thermolab)*.
-   - Your own computer: open a new terminal, then `cd ~/thermolab && pixi run lab`.
-
-Your notebooks live in `~/thermolab/work`; they are yours to edit.
-
-**Updates.** Paste the line from step 2 again. Your work is never overwritten:
-notebooks you have not changed are replaced by the new version; for a notebook
-you have changed, the new version appears next to yours as `NAME.new.ipynb`.
-Results of calculations stay cached. `pixi run check` repeats the self-test.
-
-Stuck on an exercise? `tl.hint("3.2")` gives a hint, `tl.solution("3.2")` shows
-one way to do it, and `~/thermolab/solutions` holds the solved notebooks. You
-learn most if you use them in this order.
+`pixi run install-kernel` registers the kernel for a JupyterLab outside the
+environment; `pixi run lab` does not need it.
 
 ## The workshop
 
+Start JupyterLab with
+
+```bash
+cd ~/thermolab && pixi run lab
+```
+
+(after the one-line installer, open a new terminal first, so that pixi is on
+your `PATH`). It opens `work/00_start.ipynb`. The notebooks in `work/` are your
+copies; edit them freely.
+
 | Part | Topic |
 |---|---|
-| 0 | Start |
+| 0 | Start: Python and the package |
 | 1 | From structure to G |
 | 2 | Reactions and equilibrium constants |
 | 3 | Soft modes and quasi-RRHO |
@@ -71,19 +80,106 @@ learn most if you use them in this order.
 | 8 | When calculations go wrong |
 | 9 | Your own project (optional template) |
 
-One question runs through all parts: which model assumption costs how many
-kJ/mol in G? Each part adds a line to an error budget (`tl.budget.table()`).
+Each part asks how large the effect of one model assumption on G is and records
+your result in an error budget, `tl.budget.table()`, which grows from part to
+part and contains only what you have computed yourself (`tl.budget.reset()`
+empties it). For scale: at 298 K, a change of ΔG by 5.7 kJ/mol changes an equilibrium
+constant by a factor of 10.
 
-## The package in brief
+Calculations are cached in `~/.cache/thermolab`, so a notebook runs again
+within seconds.
+
+### Help with the exercises
+
+Every exercise has an id such as 3.2 (part 3, exercise 2). It is shown in the
+heading of the exercise ("Exercise 3.2 · …") and in its `# TODO` lines. Below
+each exercise there is a cell
+
+```python
+tl.help("3.2")
+```
+
+whose button shows a first hint, then a second hint, then one complete
+solution. The same is available directly as `tl.hint("3.2")`,
+`tl.hint("3.2", 2)` and `tl.solution("3.2")`. Questions in the text have
+collapsed answers below them. The solved notebooks are in `solutions/`.
+
+If a notebook behaves strangely, restart it: *Kernel → Restart Kernel and Run
+up to Selected Cell*.
+
+### Updating
+
+Run the one-line installer again:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mvondomaros-lab/thermolab/main/install.sh | bash
+```
+
+It pulls the new version and refreshes `work/` without touching your work:
+
+- a notebook you have not changed is replaced by the new version;
+- for a notebook you have changed, the new version appears next to it as
+  `NAME.new.ipynb`;
+- for a fresh copy of a single notebook, rename or delete yours and run
+  `pixi run work`.
+
+Cached results and the error budget are kept.
+
+After a manual installation: `git pull`, then `pixi install` and
+`pixi run work`.
+
+### Starting from scratch
+
+To discard the present state and start again with the current version, run the
+installer with `--reset`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mvondomaros-lab/thermolab/main/install.sh | bash -s -- --reset
+```
+
+This
+
+- moves `work/` to `work-backup-DATE` (your notebooks are kept there; delete
+  the folder if you do not need them),
+- discards every other local change in `~/thermolab` and checks out the
+  current version,
+- empties the cache of calculations and the error budget
+  (`~/.cache/thermolab`),
+- and then installs as usual, with fresh notebooks in `work/`.
+
+On a JupyterHub, close the open notebooks and shut down their kernels first
+(*Kernel → Shut Down All Kernels*), then reopen the notebooks from `work/`.
+
+## The package on its own
+
+Inside the environment (`pixi run python`, `pixi shell`, or a notebook with
+the kernel *Python (thermolab)*):
+
+```python
+import thermolab as tl
+
+butane = tl.Molecule.from_smiles("CCCC", name="butane")
+butane_result = tl.optfreq(butane)                    # optimisation and frequencies, GFN2-xTB
+butane_thermo = tl.thermochemistry(butane_result, vib="grimme")
+butane_thermo.table()                                 # contributions to H, S and G
+
+ensemble = tl.refine(tl.conformers(butane))           # conformers, each with its G
+ensemble.table()                                      # relative G and populations
+ensemble.G, ensemble.S_conf                           # ensemble free energy, conformational entropy
+```
+
+Tables round to two decimals; `table(digits=None)` returns unrounded values.
+Energies are in kJ/mol, entropies in J/(mol K). Every function has a docstring:
+`help(tl.thermochemistry)`, or `tl.thermochemistry?` in a notebook.
 
 | Task | Call |
 |---|---|
 | structure from SMILES or xyz | `tl.Molecule.from_smiles`, `tl.Molecule.from_xyz` |
-| optimisation and frequencies | `tl.optfreq(mol, engine="xtb" or "pyscf", solvent="water")` |
-| other continuum models (xtb) | `solvent="cpcmx:water"`, `"gbsa:water"`, `"cosmo:water"` |
-| explicit solvent molecules | `tl.microsolvate(ion, 3, solvent="water")` |
+| single point, optimisation, frequencies | `tl.singlepoint`, `tl.optimize`, `tl.frequencies`, `tl.optfreq(mol, engine="xtb" or "pyscf", solvent="water")` |
+| other continuum models (xtb) | `solvent="gbsa:water"`, `"cosmo:water"`; `"cpcmx:water"` for single points |
+| explicit solvent molecules | `tl.microsolvate(ion, 3)` (three water molecules) |
 | thermochemistry | `tl.thermochemistry(result, T=, p=, vib="harmonic"/"grimme"/"truhlar")` |
-| replace a mode by a hindered rotor | `tl.thermo.hindered_rotor`, `tl.rotor`, `replace={...}` |
+| replace a mode by a hindered rotor | `tl.rotor.torsion_mode`, `tl.thermo.hindered_rotor`, `tl.thermochemistry(..., replace={mode: rotor})` |
 | torsion scan | `tl.scan(mol, (i, j, k, l))` |
 | conformers and ensembles | `tl.conformers`, `tl.refine`, `tl.Ensemble` |
 | complexes | `tl.dock(a, b)` |
@@ -91,8 +187,57 @@ kJ/mol in G? Each part adds a line to an error budget (`tl.budget.table()`).
 | reactions | `tl.Reaction("A + B -> C", {...})`, `tl.standard_state_shift()` |
 | results of other programs | `tl.read("job.out")` (Gaussian, Psi4, xtb, Turbomole directories, …) |
 
-The thermochemistry core (`thermolab.thermo`) is pure NumPy: one visible formula
-per function, SI units per molecule inside, kJ/mol and J/(mol K) in the tables.
+## Methods and limitations
+
+- **Thermochemistry.** Ideal gas, rigid rotor and harmonic oscillator, with
+  quasi-RRHO treatments of soft modes (Grimme, Truhlar), hindered rotors and
+  conformer ensembles. The core (`thermolab.thermo`) is pure NumPy, one formula
+  per function, in SI units per molecule.
+- **Electronic structure.** GFN2-xTB through the
+  [xtb](https://github.com/grimme-lab/xtb) program by default, with ALPB, GBSA,
+  COSMO or CPCM-X for implicit solvent. Density functional calculations through
+  [PySCF](https://pyscf.org) (`engine="pyscf"`, default ωB97X-D4/def2-SVPD, C-PCM
+  for solvent); suited to small molecules on a laptop.
+- **Reference data.** Precomputed results for the workshop molecules ship in
+  `src/thermolab/data/`: B3LYP-D4/def2-TZVP(D) in the gas phase and in water,
+  CCSD(T)/cc-pVQZ single points for a few small molecules, and GFN2-xTB data
+  for a host–guest complex. Load them with `tl.reference.load("water")`.
+- The package is written for teaching and for small molecules: isolated
+  molecules in the gas phase, in a continuum solvent or with a few explicit
+  solvent molecules. Periodic systems and molecular dynamics are outside its
+  scope.
+
+## Troubleshooting
+
+- **A notebook behaves strangely** (an error after editing an earlier cell,
+  variables with unexpected values): click into the cell you were working on, then
+  *Kernel → Restart Kernel and Run up to Selected Cell*. Cached calculations
+  make this fast.
+- **Is the installation complete?** `cd ~/thermolab && pixi run check` lists
+  the programs and modules and runs a short calculation.
+- **`pixi: command not found`** right after the one-line installer: open a new
+  terminal.
+- xtb is pinned to 6.7, because the conda-forge build of 6.8.0 fails on Apple
+  silicon. xtb's own docking mode and CREST are not used by default: both crash
+  in the current conda-forge builds (on Linux and macOS respectively).
+- Calculations use two threads each (`OMP_NUM_THREADS` in `pixi.toml`); raise
+  this on your own machine if you like.
+
+## Marburg: the workshop on the university JupyterHub
+
+Participants of the lecture *Statistische Thermodynamik und
+Freie-Energie-Berechnung* in Marburg can run the workshop on the university
+JupyterHub instead of their own computer.
+
+1. Log in at <https://jupyter.uni-marburg.de> and start your server.
+2. Open a terminal: *File → New → Terminal*.
+3. Paste the one-line installer from [Installation](#installation) and press
+   Enter (about one minute).
+4. In the file browser, open `thermolab/work/00_start.ipynb` and select the
+   kernel **Python (thermolab)**.
+
+Work in `~/thermolab/work`. To update, paste the installer line into a terminal
+again; to start from scratch, see [Starting from scratch](#starting-from-scratch).
 
 ## Development
 
@@ -101,14 +246,14 @@ pixi run test             # unit tests
 pixi run check            # self-test of the installation
 ```
 
-Notebooks are generated: edit the sources in `notebook-sources/` (percent
-format; code between `# BEGIN SOLUTION` and `# END SOLUTION` becomes a numbered
-`# TODO`, `# HINT:` lines become its hint), then run `pixi run build` and
+The notebooks are generated. Edit the sources in `notebook-sources/` (percent
+format; the syntax for exercises, hints and collapsed answers is described at
+the top of `tools/build_notebooks.py`), then run `pixi run build` and
 `pixi run test-notebooks`. Do not edit the `.ipynb` files in `notebooks/` and
-`solutions/`.
-Reference calculations shipped in `src/thermolab/data/` are produced by
-`reference/generate.py`.
+`solutions/` by hand; hints and solutions for `tl.help` are generated into
+`src/thermolab/data/exercises.json`. The reference data in `src/thermolab/data/` are produced
+by `reference/generate.py`.
 
-xtb is pinned to 6.7: the conda-forge build of 6.8.0 fails on Apple silicon.
-xtb's own docking mode and CREST are not used by default: both crash in the
-current conda-forge builds (Linux and macOS respectively).
+## License
+
+MIT License, see [LICENSE](LICENSE). © 2025–2026 Michael von Domaros.

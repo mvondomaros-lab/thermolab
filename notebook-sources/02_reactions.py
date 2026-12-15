@@ -1,6 +1,9 @@
 # %% [markdown]
 # # Part 2 · Reactions and equilibrium constants
 #
+# *If something breaks: Kernel → Restart Kernel and Run up to Selected Cell (see
+# "If something breaks" in [Part 0](00_start.ipynb)).*
+#
 # **Goal.** Combine the free energies of several molecules into $\Delta_\mathrm{r}G$
 # and $K$, and find out which part of the calculation decides the result.
 # After this part you can
@@ -16,6 +19,14 @@
 #
 # with stoichiometric coefficients $\nu_a$ (negative for reactants) and each $G_a$
 # evaluated at the reference pressure of 1 bar.
+#
+# The first cell loads what this part needs:
+#
+# - NumPy, pandas for tables, matplotlib for plots, and `interact` for sliders;
+# - ThermoLab as `tl`, with its modules `thermo` (formulas) and `viz` (pictures);
+# - the constants $k_\mathrm{B}$, $N_\mathrm{A}$, $R = N_\mathrm{A}k_\mathrm{B}$ and the Hartree in kJ/mol (table in Part 0).
+#
+# `T` is the temperature used throughout, 298.15 K.
 
 # %%
 import matplotlib.pyplot as plt
@@ -24,306 +35,529 @@ import pandas as pd
 from ipywidgets import interact
 
 import thermolab as tl
-from thermolab import viz
-from thermolab.constants import R
+from thermolab import thermo, viz
+from thermolab.constants import HARTREE_KJ_PER_MOL, K_B, N_A, R
+
+T = 298.15  # K
 
 # %% [markdown]
-# ## 1 · The water-gas shift reaction
+# ## The water-gas shift reaction
 #
 # $$\mathrm{CO + H_2O \rightleftharpoons CO_2 + H_2}$$
 #
-# You evaluated this reaction by hand from tabulated data. Now the data come from
-# your own calculations. Measured at 298 K: $\Delta_\mathrm{r}H = -41.2$ kJ/mol and
+# In the exercises of the lecture you evaluated this reaction from tabulated data.
+# Now the data come from your own calculations. Measured at 298 K:
+# $\Delta_\mathrm{r}H = -41.2$ kJ/mol, $\Delta_\mathrm{r}S = -42.0$ J/(mol K) and
 # $\Delta_\mathrm{r}G = -28.6$ kJ/mol.
+#
+# Two SMILES strings use square brackets, which write an atom with its charge or
+# its hydrogen atoms explicitly: `[C-]#[O+]` is CO with its triple bond and formal
+# charges, `[HH]` is H₂.
+#
+# The next cell computes the four molecules with GFN2-xTB, as in Part 1.
 
 # %%
-smiles = {"CO": "[C-]#[O+]", "H2O": "O", "CO2": "O=C=O", "H2": "[HH]"}
-xtb = {name: tl.optfreq(tl.Molecule.from_smiles(s, name=name)) for name, s in smiles.items()}
-species = {name: tl.thermochemistry(result) for name, result in xtb.items()}
+co = tl.Molecule.from_smiles("[C-]#[O+]", name="CO")
+water = tl.Molecule.from_smiles("O", name="H2O")
+co2 = tl.Molecule.from_smiles("O=C=O", name="CO2")
+h2 = tl.Molecule.from_smiles("[HH]", name="H2")
 
-wgs = tl.Reaction("CO + H2O -> CO2 + H2", species)
-wgs
+co_result = tl.optfreq(co)
+water_result = tl.optfreq(water)
+co2_result = tl.optfreq(co2)
+h2_result = tl.optfreq(h2)
+
+# %% [markdown]
+# `tl.Reaction` needs the reaction equation and, for every name in it, the
+# thermochemistry of that species. The names and the thermochemistry are collected
+# in a *dictionary*: `{"CO": ..., "H2O": ...}` pairs each name (the key) with a
+# value. `xtb_species["CO"]` returns the value stored under `"CO"`.
+
+# %%
+xtb_species = {
+    "CO": tl.thermochemistry(co_result),
+    "H2O": tl.thermochemistry(water_result),
+    "CO2": tl.thermochemistry(co2_result),
+    "H2": tl.thermochemistry(h2_result),
+}
+wgs_xtb = tl.Reaction("CO + H2O -> CO2 + H2", xtb_species)
+wgs_xtb
 
 # %% [markdown]
 # The reaction table has the same rows as the table of a single molecule. Each
 # entry is products minus reactants.
 
 # %%
-wgs.table().round(2)
+wgs_xtb_table = wgs_xtb.table()
+wgs_xtb_table
 
 # %% [markdown]
 # **Questions.**
 #
 # 1. Which row decides the sign of $\Delta_\mathrm{r}G$?
 # 2. The number of molecules does not change. Why is $\Delta_\mathrm{r}S$ nevertheless far from zero? Look at the rows for translation and rotation and at the molecules involved.
-# 3. The zero-point energies of four molecules amount to more than 100 kJ/mol. How much of that survives in the reaction?
+# 3. The zero-point energies of the four molecules add up to more than 100 kJ/mol. How much of that remains in the reaction?
 
-# %% [markdown] solution
-# **Answers.** (1) The electronic energy; everything else adds up to a few kJ/mol.
-# (2) The masses are redistributed: light H₂ has a small translational entropy and,
-# with its tiny moment of inertia, a very small rotational entropy; CO₂ cannot make
-# up for it. (3) Only the difference, a few kJ/mol: zero-point energies largely cancel.
+# %% [markdown] answer
+# 1. The electronic energy. The other rows are a few kJ/mol each and nearly cancel.
+# 2. The masses are redistributed: light H₂ has a small translational entropy and,
+#    with its tiny moment of inertia, a very small rotational entropy. CO₂ does not
+#    make up for it, so translation and rotation each lose about 20 J/(mol K).
+# 3. Only the difference: the row *vibration*, which contains the zero-point
+#    energy, changes $H$ by about $-12$ kJ/mol.
 
 # %% [markdown]
-# ## 2 · How good is the method?
+# ## How good is the method?
 #
-# The result misses the measurement by tens of kJ/mol. GFN2-xTB is a
+# The result misses the measurement by more than 200 kJ/mol. GFN2-xTB is a
 # semiempirical method designed for geometries, frequencies and noncovalent
-# interactions; reaction energies that reshuffle bonds are outside its design.
+# interactions; reaction energies that rearrange bonds are outside its design.
 #
-# The package ships the same four molecules computed with density functional
+# ThermoLab ships the same four molecules computed with density functional
 # theory (B3LYP-D4/def2-TZVP, minutes instead of seconds per molecule on a laptop).
+# `tl.reference.load` returns such a stored calculation by the name of the
+# molecule; the result is of the same kind as the one of `tl.optfreq`.
 
 # %%
-names = {"CO": "carbon monoxide", "H2O": "water", "CO2": "carbon dioxide", "H2": "hydrogen"}
-dft = {name: tl.reference.load(full) for name, full in names.items()}
-dft["H2O"]
+co_dft = tl.reference.load("carbon monoxide")
+water_dft = tl.reference.load("water")
+co2_dft = tl.reference.load("carbon dioxide")
+h2_dft = tl.reference.load("hydrogen")
+water_dft
+
+# %% [markdown]
+# The next cell builds the reaction from the DFT results and a table that compares
+# both methods with the measurement. `pd.DataFrame` makes a table from a
+# dictionary: each key is a column title, each list holds the values of that
+# column, and `index` names the rows. `comparison.round(1)` shows it with one decimal.
 
 # %%
-dft_species = {name: tl.thermochemistry(result) for name, result in dft.items()}
+dft_species = {
+    "CO": tl.thermochemistry(co_dft),
+    "H2O": tl.thermochemistry(water_dft),
+    "CO2": tl.thermochemistry(co2_dft),
+    "H2": tl.thermochemistry(h2_dft),
+}
 wgs_dft = tl.Reaction("CO + H2O -> CO2 + H2", dft_species)
 
-measured = {"ΔH / kJ/mol": -41.2, "ΔS / J/(mol K)": -42.0, "ΔG / kJ/mol": -28.6}
 comparison = pd.DataFrame(
     {
-        "GFN2-xTB": [wgs.dH, wgs.dS, wgs.dG],
+        "measured": [-41.2, -42.0, -28.6],
+        "GFN2-xTB": [wgs_xtb.dH, wgs_xtb.dS, wgs_xtb.dG],
         "B3LYP-D4": [wgs_dft.dH, wgs_dft.dS, wgs_dft.dG],
-        "measured": list(measured.values()),
     },
-    index=list(measured),
+    index=["ΔH / kJ/mol", "ΔS / J/(mol K)", "ΔG / kJ/mol"],
 )
 comparison.round(1)
 
 # %% [markdown]
 # The entropy is right with both methods. The energy is not: the density
 # functional reduces the error from about 230 to 36 kJ/mol, which is still six
-# decades in $K$. This reaction is a hard case, because bonds of very different
+# factors of 10 in $K$. This reaction is a hard case, because bonds of very different
 # character (the triple bond of CO, the double bonds of CO₂) are exchanged and
-# their errors do not cancel. Compare the two calculations row by row:
+# their errors do not cancel.
+#
+# Compare the two calculations row by row. Tables can be subtracted: each entry of
+# the second table is subtracted from the corresponding entry of the first.
 
 # %%
-(wgs.table() - wgs_dft.table()).round(2)
+wgs_dft_table = wgs_dft.table()
+wgs_xtb_table - wgs_dft_table
 
 # %% [markdown]
 # ### A third level
 #
 # Coupled-cluster theory, CCSD(T), with a large basis set is the reference method
 # of quantum chemistry for molecules like these. It is affordable only for small
-# molecules, and only as a single-point energy. The package ships CCSD(T)/cc-pVQZ
-# energies computed at the DFT geometries. `thermochemistry` accepts an electronic
-# energy that replaces the one of the result:
+# molecules, and only as a single-point energy. ThermoLab ships CCSD(T)/cc-pVQZ
+# energies computed at the DFT geometries; the second value in `tl.reference.load`
+# selects this level.
+#
+# `tl.thermochemistry(co_dft, energy=co_cc.energy)` uses geometry and wavenumbers
+# of `co_dft` and replaces its electronic energy (in Hartree) by that of `co_cc`.
+# The last two lines add a column to the comparison.
 
 # %%
-cc = {name: tl.reference.load(full, "ccsd(t)/cc-pvqz") for name, full in names.items()}
-cc_species = {name: tl.thermochemistry(dft[name], energy=cc[name].energy) for name in names}
+co_cc = tl.reference.load("carbon monoxide", "ccsd(t)/cc-pvqz")
+water_cc = tl.reference.load("water", "ccsd(t)/cc-pvqz")
+co2_cc = tl.reference.load("carbon dioxide", "ccsd(t)/cc-pvqz")
+h2_cc = tl.reference.load("hydrogen", "ccsd(t)/cc-pvqz")
+
+cc_species = {
+    "CO": tl.thermochemistry(co_dft, energy=co_cc.energy),
+    "H2O": tl.thermochemistry(water_dft, energy=water_cc.energy),
+    "CO2": tl.thermochemistry(co2_dft, energy=co2_cc.energy),
+    "H2": tl.thermochemistry(h2_dft, energy=h2_cc.energy),
+}
 wgs_cc = tl.Reaction("CO + H2O -> CO2 + H2", cc_species)
 
-comparison.insert(2, "CCSD(T)", [wgs_cc.dH, wgs_cc.dS, wgs_cc.dG])
+comparison["CCSD(T)"] = [wgs_cc.dH, wgs_cc.dS, wgs_cc.dG]
 comparison.round(1)
 
 # %% [markdown]
-# Three rungs of a ladder: seconds, minutes, and (for larger molecules) hours to
-# days. Only the top rung reaches the 1 kJ/mol that a quantitative $K$ requires.
-# Note what did *not* change between the last two columns: geometry, wavenumbers
-# and all thermal contributions.
-
-# %% [markdown]
-# ### Mixing levels
+# Three levels of theory: seconds, minutes, and (for larger molecules) hours to
+# days. Only the highest level reaches the 1 kJ/mol that a quantitative $K$ requires.
+# Geometry, wavenumbers and all thermal contributions are the same in the last two
+# columns; only the electronic energy differs.
+#
+# ### Exercise · Mixing levels
 #
 # The thermal contributions of the cheap method are nearly as good as those of
-# the expensive one. That suggests a division of labour which is standard practice:
+# the expensive one. This suggests a division of labour that is standard practice:
 #
 # > geometry and frequencies from a cheap method, electronic energy from the best
 # > method you can afford.
 #
-# Go one step further and take even the geometry and wavenumbers from xtb, with
-# the DFT energy on top.
+# Take geometry and wavenumbers from GFN2-xTB and the electronic energy from DFT, and
+# compare $\Delta_\mathrm{r}G$ with the full DFT result. The line for CO is written out.
+# The difference should be about $-1$ kJ/mol.
 
 # %%
-# BEGIN SOLUTION
-# HINT: For each of the four names: tl.thermochemistry(xtb[name], energy=dft[name].energy). Collect them in a dict called mixed_species and build tl.Reaction(...) as wgs_mixed.
-mixed_species = {
-    name: tl.thermochemistry(xtb[name], energy=dft[name].energy) for name in smiles
-}
+# HINT: Follow the line for CO: the GFN2-xTB result of each molecule (water_result, ...) with energy= set to the energy of its DFT result.
+# HINT: The DFT results are water_dft, co2_dft and h2_dft; their energies are water_dft.energy and so on.
+co_mixed = tl.thermochemistry(co_result, energy=co_dft.energy)
+water_mixed = tl.thermochemistry(water_result, energy=water_dft.energy)  # BLANK
+co2_mixed = tl.thermochemistry(co2_result, energy=co2_dft.energy)  # BLANK
+h2_mixed = tl.thermochemistry(h2_result, energy=h2_dft.energy)  # BLANK
+
+mixed_species = {"CO": co_mixed, "H2O": water_mixed, "CO2": co2_mixed, "H2": h2_mixed}
 wgs_mixed = tl.Reaction("CO + H2O -> CO2 + H2", mixed_species)
-# END SOLUTION
-print(wgs_mixed)
-print(f"difference to full DFT: {wgs_mixed.dG - wgs_dft.dG:+.2f} kJ/mol")
+dG_thermal = wgs_mixed.dG - wgs_dft.dG
+
+print(f"ΔG, GFN2-xTB structures with DFT energies: {wgs_mixed.dG:.2f} kJ/mol")
+print(f"ΔG, B3LYP-D4 throughout:                   {wgs_dft.dG:.2f} kJ/mol")
+print(f"difference:                                {dG_thermal:.2f} kJ/mol")
 
 # %% [markdown]
-# (Strictly, the DFT energy should be evaluated at the xtb geometry. For these
-# rigid molecules the difference is a fraction of a kJ/mol.)
-#
-# Two lines for the error budget: the electronic-structure method, and the
-# thermal contributions taken from the cheap method.
+# The DFT energies above belong to the DFT geometries. In practice the point of the
+# division of labour is to avoid the DFT optimisation, so the DFT energy is evaluated
+# at the GFN2-xTB geometry. `tl.singlepoint` computes this energy (a second per
+# molecule); the reaction then combines it with the GFN2-xTB thermal part.
 
 # %%
-tl.budget.add("electronic energy: xTB instead of DFT", wgs.dE - wgs_dft.dE, "water-gas shift", "bond rearrangement")
-tl.budget.add("thermal part: xTB instead of DFT", wgs_mixed.dG - wgs_dft.dG, "water-gas shift", "rigid molecules")
-tl.budget.add("electronic energy: DFT vs measurement", wgs_dft.dG - (-28.6), "water-gas shift", "B3LYP-D4/def2-TZVP")
-tl.budget.add("electronic energy: CCSD(T) vs measurement", wgs_cc.dG - (-28.6), "water-gas shift", "CCSD(T)/cc-pVQZ")
-tl.budget.table().round(2)
+co_sp = tl.singlepoint(co_result, engine="pyscf", method="b3lyp-d4/def2-tzvp")
+water_sp = tl.singlepoint(water_result, engine="pyscf", method="b3lyp-d4/def2-tzvp")
+co2_sp = tl.singlepoint(co2_result, engine="pyscf", method="b3lyp-d4/def2-tzvp")
+h2_sp = tl.singlepoint(h2_result, engine="pyscf", method="b3lyp-d4/def2-tzvp")
+
+composite_species = {
+    "CO": tl.thermochemistry(co_result, energy=co_sp.energy),
+    "H2O": tl.thermochemistry(water_result, energy=water_sp.energy),
+    "CO2": tl.thermochemistry(co2_result, energy=co2_sp.energy),
+    "H2": tl.thermochemistry(h2_result, energy=h2_sp.energy),
+}
+wgs_composite = tl.Reaction("CO + H2O -> CO2 + H2", composite_species)
+dG_geometry = wgs_composite.dG - wgs_mixed.dG
+
+print("DFT energy at the GFN2-xTB geometry minus that at the DFT geometry / kJ/mol:")
+print(f"  CO {(co_sp.energy - co_dft.energy) * HARTREE_KJ_PER_MOL:.2f},  H2O {(water_sp.energy - water_dft.energy) * HARTREE_KJ_PER_MOL:.2f},"
+      f"  CO2 {(co2_sp.energy - co2_dft.energy) * HARTREE_KJ_PER_MOL:.2f},  H2 {(h2_sp.energy - h2_dft.energy) * HARTREE_KJ_PER_MOL:.2f}")
+print(f"ΔG, GFN2-xTB structures with DFT single points: {wgs_composite.dG:.2f} kJ/mol")
+print(f"change caused by the GFN2-xTB geometries:       {dG_geometry:.2f} kJ/mol")
 
 # %% [markdown]
-# ## 3 · From $\Delta_\mathrm{r}G$ to $K$
+# Every energy rises, because the DFT energy is lowest at its own minimum. CO₂ and H₂
+# contribute most: GFN2-xTB makes the C=O bonds 0.016 Å shorter and the H–H bond
+# 0.033 Å longer than B3LYP-D4. Both are products, so $\Delta_\mathrm{r}G$ rises by
+# about 4 kJ/mol, four times the effect of the thermal part. The thermal contributions
+# transfer well between the methods; the geometry enters through the electronic energy.
+#
+# Five lines for the error budget. Each reads "X instead of Y" and gives the change of
+# $\Delta_\mathrm{r}G$ caused by X: the electronic-structure method, the thermal part
+# and the geometry from the cheap method, and the deviations of the DFT and CCSD(T)
+# results from the measured $\Delta_\mathrm{r}G$.
+
+# %%
+measured_dG = -28.6  # kJ/mol
+tl.budget.add("electronic energy: xTB instead of DFT", wgs_xtb.dE - wgs_dft.dE, "water-gas shift", "bond rearrangement", part=2)
+tl.budget.add("thermal part: xTB instead of DFT", dG_thermal, "water-gas shift", "rigid molecules", part=2)
+tl.budget.add("geometry: xTB instead of DFT", dG_geometry, "water-gas shift", "DFT single points; CO2 and H2 bond lengths", part=2)
+tl.budget.add("ΔG: B3LYP-D4 instead of measured", wgs_dft.dG - measured_dG, "water-gas shift", "B3LYP-D4/def2-TZVP throughout", part=2)
+tl.budget.add("ΔG: CCSD(T) instead of measured", wgs_cc.dG - measured_dG, "water-gas shift", "CCSD(T)/cc-pVQZ energies", part=2)
+tl.budget.table()
+
+# %% [markdown]
+# ## From $\Delta_\mathrm{r}G$ to $K$
 #
 # $K$ depends exponentially on $\Delta_\mathrm{r}G$. Move the slider: it shifts
-# $\Delta_\mathrm{r}G$ by an error $\delta$.
+# $\Delta_\mathrm{r}G$ by an error $\delta$. `tl.factor_in_K(delta)` is the factor
+# $e^{-\delta/(N k_\mathrm{B}T)}$ by which $K$ changes (below 1 when $\delta > 0$: a
+# factor of 0.2 divides $K$ by 5); `tl.decade(T)` is $N k_\mathrm{B}T\ln 10$, the change
+# of $\Delta_\mathrm{r}G$ that changes $K$ by a factor of 10. You do not need to
+# understand the code of this cell: it only draws the slider and prints the numbers.
 
 # %%
-@interact(delta=(-12.0, 12.0, 0.5))
+@interact(delta=(-12.0, 12.0, 0.1))
 def sensitivity(delta=0.0):
-    T = 298.15
-    K = np.exp(-(wgs_dft.dG + delta) * 1e3 / (R * T))
-    print(f"ΔG = {wgs_dft.dG + delta:7.2f} kJ/mol   K = {K:9.3g}   factor {tl.factor_in_K(delta):.3g}")
-    print(f"yardstick: {tl.decade(T):.2f} kJ/mol per factor of 10")
+    K = np.exp(-(wgs_dft.dG + delta) * 1000 / (R * T))
+    print(f"ΔG = {wgs_dft.dG + delta:.2f} kJ/mol,  K = {K:.3g},  factor {tl.factor_in_K(delta):.3g}")
+    print(f"one factor of 10 in K: {tl.decade(T):.2f} kJ/mol")
 
 # %% [markdown]
 # **Question.** "Chemical accuracy" traditionally means 1 kcal/mol = 4.2 kJ/mol.
 # Which uncertainty in $K$ does that correspond to? Which accuracy in
 # $\Delta_\mathrm{r}G$ would you need to predict $K$ within 20 %?
 
-# %% [markdown] solution
+# %% [markdown] answer
 # 4.2 kJ/mol is a factor of 5.4 in $K$. For 20 % you need
 # $N k_\mathrm{B}T \ln 1.2 = 0.45$ kJ/mol, which is beyond routine quantum chemistry.
 
 # %% [markdown]
-# ## 4 · Temperature
+# ## Temperature
 #
-# The partition functions depend on temperature, so $K$ does. Recompute the
-# thermochemistry on a temperature grid and plot $\ln K$ against $1/T$.
+# The partition functions depend on temperature, and so does $K$. The function
+# `wgs_dft_at(T)` evaluates the reaction with the DFT results at temperature `T`.
+# `np.linspace(300, 3000, 28)` gives 28 evenly spaced temperatures from 300 to
+# 3000 K. The square brackets in the next line build a list: `wgs_dft_at(T).lnK`,
+# the $\ln K$ of the reaction at `T`, for every `T` in `temperatures`.
+# `plt.subplots` creates a figure with axes `ax`, and `ax.plot` draws on them; the
+# semicolon at the end of the last line suppresses the display of its returned value.
 
 # %%
-def reaction_at(T, energies=dft, equation="CO + H2O -> CO2 + H2"):
-    """The reaction at temperature T: DFT geometries and wavenumbers, energies as given."""
-    species = {name: tl.thermochemistry(dft[name], energy=energies[name].energy, T=T) for name in dft}
-    return tl.Reaction(equation, species)
+def wgs_dft_at(T):
+    """Water-gas shift reaction at temperature T (in K), B3LYP-D4 throughout."""
+    co_T = tl.thermochemistry(co_dft, T=T)
+    water_T = tl.thermochemistry(water_dft, T=T)
+    co2_T = tl.thermochemistry(co2_dft, T=T)
+    h2_T = tl.thermochemistry(h2_dft, T=T)
+    return tl.Reaction("CO + H2O -> CO2 + H2", {"CO": co_T, "H2O": water_T, "CO2": co2_T, "H2": h2_T})
 
 
-temperatures = np.linspace(300, 1500, 25)
-lnK = np.array([reaction_at(T).lnK for T in temperatures])
+temperatures = np.linspace(300, 3000, 28)  # K
+lnK_dft = np.array([wgs_dft_at(T).lnK for T in temperatures])
 
 fig, ax = plt.subplots(figsize=(5.5, 3.6), layout="constrained")
-ax.plot(1e3 / temperatures, lnK, "o-", ms=3)
+ax.plot(1000 / temperatures, lnK_dft, "o-", ms=3)
 ax.axhline(0, color="0.5", lw=0.8)
 ax.set_xlabel("1000 K / T")
 ax.set_ylabel("ln K");
 
 # %% [markdown]
-# **Exercise.** The van 't Hoff equation states
-# $\mathrm{d}\ln K/\mathrm{d}(1/T) = -\Delta_\mathrm{r}H/(N k_\mathrm{B})$.
+# Plotted against $1/T$, $\ln K$ is nearly a straight line. Its slope is the subject
+# of the next exercise.
 #
-# 1. Determine $\Delta_\mathrm{r}H$ from the slope of your curve near 300 K and compare with `reaction_at(300).dH`.
-# 2. At which temperature is $K = 1$ in your calculation? The measured value is about 1100 K. Repeat with the CCSD(T) energies (`reaction_at(T, energies=cc)`) and explain the difference.
-# 3. Why does an exothermic reaction need a compromise temperature in practice?
+# ### Exercise · Van 't Hoff
+#
+# The van 't Hoff equation states
+#
+# $$\frac{\mathrm{d}\ln K}{\mathrm{d}(1/T)} = -\frac{\Delta_\mathrm{r}H}{N k_\mathrm{B}}.$$
+#
+# Determine $\Delta_\mathrm{r}H$ at 300 K from the slope between 295 and 305 K, and
+# compare it with $\Delta_\mathrm{r}H$ of the reaction at 300 K. The first $\ln K$ is
+# written out. The slope is the difference quotient
+#
+# $$\text{slope} = \frac{\ln K_\text{high} - \ln K_\text{low}}{1/T_\text{high} - 1/T_\text{low}},$$
+#
+# and $\Delta_\mathrm{r}H = -N k_\mathrm{B}\times\text{slope}$ with $N = N_\mathrm{A}$ for one
+# mole, in J/mol (divide by 1000 for kJ/mol).
 
 # %%
-# BEGIN SOLUTION
-# HINT: np.gradient(lnK, 1 / temperatures) is the slope d ln K / d(1/T); multiply by -R. For K = 1, interpolate where lnK crosses zero with np.interp (it needs increasing x: reverse both arrays).
-slope = np.gradient(lnK, 1 / temperatures)
-print(f"van 't Hoff: ΔH = {-R * slope[0] / 1e3:.1f} kJ/mol, direct: {reaction_at(300).dH:.1f} kJ/mol")
-T_unity = np.interp(0.0, lnK[::-1], temperatures[::-1])
-print(f"K = 1 at about {T_unity:.0f} K with DFT energies")
-lnK_cc = np.array([reaction_at(T, energies=cc).lnK for T in temperatures])
-print(f"K = 1 at about {np.interp(0.0, lnK_cc[::-1], temperatures[::-1]):.0f} K with CCSD(T) energies")
-# END SOLUTION
+T_low = 295.0  # K
+T_high = 305.0  # K
 
-# %% [markdown] solution
-# With DFT energies $\Delta_\mathrm{r}H$ is 36 kJ/mol too negative, so the calculated
-# equilibrium stays on the product side up to a temperature several hundred kelvin
-# too high: an error in the electronic energy shifts the whole curve. With CCSD(T)
-# energies the crossing lands close to the measured temperature.
-#
-# The equilibrium favours the products at low temperature, where the reaction is
-# slow; industrial plants therefore run a hot and a cooler catalytic stage.
-# Thermodynamics fixes the position of the equilibrium, kinetics the time needed
-# to reach it.
+# HINT: lnK_high follows the line for lnK_low. The slope translates the difference quotient of the text; 1/T is written 1 / T_high.
+# HINT: N k_B for one mole is N_A * K_B. Multiply it by the slope, put a minus sign in front and divide by 1000.
+lnK_low = wgs_dft_at(T_low).lnK
+lnK_high = wgs_dft_at(T_high).lnK  # BLANK
+slope = (lnK_high - lnK_low) / (1 / T_high - 1 / T_low)  # BLANK
+dH_vant_hoff = -N_A * K_B * slope / 1000  # BLANK
+
+wgs_dft_300 = wgs_dft_at(300.0)
+print(f"van 't Hoff: ΔH = {dH_vant_hoff:.1f} kJ/mol")
+print(f"directly:    ΔH = {wgs_dft_300.dH:.1f} kJ/mol")
 
 # %% [markdown]
-# ## 5 · A small free energy difference: 2-butene
+# ### Exercise · The temperature at which K = 1
+#
+# Measured, $K = 1$ at about 1100 K. Complete the function `wgs_cc_at(T)`, which
+# evaluates the reaction with the CCSD(T) energies, following `wgs_dft_at(T)` and
+# the cell *A third level*: each line needs both the CCSD(T) energy (`energy=`) and
+# the temperature (`T=T`). The lines inside the function start with four spaces, as
+# the given ones. The cell then plots $\ln K$ against $T$ for both energies.
+
+# %%
+# HINT: Each line follows the line for CO: the DFT result of the molecule, energy= its CCSD(T) energy, and T=T.
+# HINT: The CCSD(T) results are water_cc, co2_cc and h2_cc; their energies are water_cc.energy and so on.
+def wgs_cc_at(T):
+    """Water-gas shift reaction at temperature T: B3LYP-D4 thermal part, CCSD(T) energies."""
+    co_T = tl.thermochemistry(co_dft, energy=co_cc.energy, T=T)
+    water_T = tl.thermochemistry(water_dft, energy=water_cc.energy, T=T)  # BLANK
+    co2_T = tl.thermochemistry(co2_dft, energy=co2_cc.energy, T=T)  # BLANK
+    h2_T = tl.thermochemistry(h2_dft, energy=h2_cc.energy, T=T)  # BLANK
+    return tl.Reaction("CO + H2O -> CO2 + H2", {"CO": co_T, "H2O": water_T, "CO2": co2_T, "H2": h2_T})
+
+
+lnK_cc = np.array([wgs_cc_at(T).lnK for T in temperatures])
+
+fig, ax = plt.subplots(figsize=(5.5, 3.6), layout="constrained")
+ax.plot(temperatures, lnK_dft, "o-", ms=3, label="B3LYP-D4")
+ax.plot(temperatures, lnK_cc, "o-", ms=3, label="CCSD(T) energies")
+ax.axhline(0, color="0.5", lw=0.8)
+ax.axvline(1100, color="0.5", lw=0.8, ls=":")
+ax.set_xlabel("T / K")
+ax.set_ylabel("ln K")
+ax.legend(frameon=False);
+
+# %% [markdown]
+# **Questions.**
+#
+# 1. At which temperature is $K = 1$ with each set of energies? Explain the difference.
+# 2. The reaction is exothermic. Why does an industrial plant nevertheless not run it at room temperature?
+
+# %% [markdown] answer
+# 1. With DFT energies $\ln K$ crosses zero only at about 2400 K, with CCSD(T)
+#    energies at about 1070 K, close to the measurement. The DFT
+#    $\Delta_\mathrm{r}H$ is 36 kJ/mol too negative; an error in the electronic
+#    energy shifts the whole curve.
+# 2. The equilibrium favours the products at low temperature, where the reaction is
+#    slow. Industrial plants therefore run a hot and a cooler catalytic stage.
+#    Thermodynamics fixes the position of the equilibrium, kinetics the time needed
+#    to reach it.
+
+# %% [markdown]
+# ## A small free energy difference: 2-butene
 #
 # $$(Z)\text{-2-butene} \rightleftharpoons (E)\text{-2-butene}$$
 #
 # Reactant and product have the same bonds. Now $\Delta_\mathrm{r}G$ is of the
-# order of the yardstick itself, and
+# order of 5.7 kJ/mol, one factor of 10 in $K$, and
 #
 # $$K = \frac{q_E}{q_Z}\,\exp\!\left(-\frac{\Delta\varepsilon_\text{el}}{k_\mathrm{B}T}\right).$$
 #
 # Measured: $\Delta_\mathrm{r}G = -2.9$ kJ/mol at 298 K.
+#
+# In SMILES, `/` and `\` give the direction of the bonds next to a double bond:
+# in `C/C=C\C` both methyl groups lie on the same side (Z), in `C/C=C/C` on opposite
+# sides (E). The `r` before the quotes makes Python read the backslash as written.
 
 # %%
-butenes = {"Z": r"C/C=C\C", "E": "C/C=C/C"}
-z_e = {name: tl.optfreq(tl.Molecule.from_smiles(s, name=f"({name})-2-butene")) for name, s in butenes.items()}
-z_e_dft = {name: tl.reference.load(f"({name})-2-butene") for name in butenes}
+z_butene = tl.Molecule.from_smiles(r"C/C=C\C", name="(Z)-2-butene")
+e_butene = tl.Molecule.from_smiles("C/C=C/C", name="(E)-2-butene")
+z_result = tl.optfreq(z_butene)
+e_result = tl.optfreq(e_butene)
+z_dft = tl.reference.load("(Z)-2-butene")
+e_dft = tl.reference.load("(E)-2-butene")
 
-for label, results in (("GFN2-xTB", z_e), ("B3LYP-D4", z_e_dft)):
-    rxn = tl.Reaction("Z -> E", {name: tl.thermochemistry(r) for name, r in results.items()})
-    print(f"{label:9s} Δε = {rxn.dE:6.2f}  ΔH = {rxn.dH:6.2f}  ΔS = {rxn.dS:6.2f}  ΔG = {rxn.dG:6.2f} kJ/mol   K = {rxn.K:.2f}")
+butene_xtb = tl.Reaction("Z -> E", {"Z": tl.thermochemistry(z_result), "E": tl.thermochemistry(e_result)})
+butene_dft = tl.Reaction("Z -> E", {"Z": tl.thermochemistry(z_dft), "E": tl.thermochemistry(e_dft)})
+
+print(f"GFN2-xTB: Δε = {butene_xtb.dE:.2f} kJ/mol, ΔH = {butene_xtb.dH:.2f} kJ/mol, ΔS = {butene_xtb.dS:.2f} J/(mol K), ΔG = {butene_xtb.dG:.2f} kJ/mol, K = {butene_xtb.K:.2f}")
+print(f"B3LYP-D4: Δε = {butene_dft.dE:.2f} kJ/mol, ΔH = {butene_dft.dH:.2f} kJ/mol, ΔS = {butene_dft.dS:.2f} J/(mol K), ΔG = {butene_dft.dG:.2f} kJ/mol, K = {butene_dft.K:.2f}")
 
 # %%
-viz.view(z_e["Z"])
+viz.view(z_result)
 
 # %% [markdown]
-# For isomers the cheap method does much better: similar bonds, similar errors,
-# and the errors cancel. But look at the softest modes of the two isomers:
+# For isomers the cheap method does much better: similar bonds have similar errors,
+# and the errors cancel. The warning above comes from the GFN2-xTB calculation of
+# the (Z) isomer, whose two softest modes lie below 100 cm⁻¹. Here are the six
+# lowest wavenumbers of each isomer with both methods (`[:6]` selects the first six
+# entries):
 
 # %%
-pd.DataFrame({name: np.round(r.frequencies[:6]) for name, r in z_e_dft.items()})
+print("(Z), GFN2-xTB / cm⁻¹:", np.round(z_result.frequencies[:6]))
+print("(Z), B3LYP-D4 / cm⁻¹:", np.round(z_dft.frequencies[:6]))
+print("(E), GFN2-xTB / cm⁻¹:", np.round(e_result.frequencies[:6]))
+print("(E), B3LYP-D4 / cm⁻¹:", np.round(e_dft.frequencies[:6]))
 
 # %% [markdown]
-# **Exercise.** The lowest modes are methyl torsions. Find out how much of
-# $\Delta_\mathrm{r}S$ they carry: compare the per-mode entropies (`thermochemistry(...).modes()`)
-# of the two isomers. Animate the lowest mode of the (Z) isomer with `viz.view(result, mode=0)`.
+# The lowest modes are methyl torsions. The next cell animates the lowest mode of
+# the (Z) isomer.
 
 # %%
-# BEGIN SOLUTION
-# HINT: tl.thermochemistry(result).modes() is a table with one row per mode; the column 'S harmonic / J/(mol K)' holds the entropies. Compare the first four rows of Z and E.
-modes = {name: tl.thermochemistry(r).modes() for name, r in z_e_dft.items()}
-soft = pd.DataFrame(
-    {name: m["S harmonic / J/(mol K)"].iloc[:4].round(2) for name, m in modes.items()}
-)
-display(soft)
-print("ΔS from the four softest modes:", round(soft["E"].sum() - soft["Z"].sum(), 2), "J/(mol K)")
-# END SOLUTION
-
-# %%
-viz.view(z_e["Z"], mode=0)
-
-# %% [markdown] solution
-# The softest modes carry most of the vibrational entropy, and their wavenumbers
-# differ between the isomers (the methyl groups of the (Z) isomer are crowded).
-# A reaction entropy of a few J/(mol K) therefore rests on a handful of modes whose
-# harmonic description is questionable. Parts 3 and 4 deal with exactly these modes.
+viz.view(z_dft, mode=0)
 
 # %% [markdown]
-# ## 6 · Exercise: a reaction that changes the number of molecules (optional)
+# ### Exercise · Entropy of the softest modes
+#
+# How much of $\Delta_\mathrm{r}S$ do the four softest modes carry? Use the DFT
+# wavenumbers. `thermo.oscillator_entropy(wavenumbers, T)` returns the entropy of
+# each harmonic mode per molecule in J/K; `np.sum` adds them, and the factor
+# $N_\mathrm{A}$ turns the sum into J/(mol K). The line for the (Z) isomer is written out.
+
+# %%
+z_soft = z_dft.frequencies[:4]  # cm⁻¹
+e_soft = e_dft.frequencies[:4]  # cm⁻¹
+
+# HINT: S_soft_E follows the line for S_soft_Z, with the wavenumbers of the (E) isomer.
+# HINT: The reaction goes from Z to E: the contribution to ΔS is product minus reactant.
+S_soft_Z = np.sum(thermo.oscillator_entropy(z_soft, T)) * N_A
+S_soft_E = np.sum(thermo.oscillator_entropy(e_soft, T)) * N_A  # BLANK
+dS_soft = S_soft_E - S_soft_Z  # BLANK
+
+print(f"four softest modes: S(Z) = {S_soft_Z:.2f} J/(mol K), S(E) = {S_soft_E:.2f} J/(mol K)")
+print(f"their contribution to ΔS = {dS_soft:.2f} J/(mol K)")
+print(f"total ΔS (B3LYP-D4) = {butene_dft.dS:.2f} J/(mol K)")
+
+# %% [markdown]
+# **Question.** What does this mean for the reliability of the computed
+# $\Delta_\mathrm{r}S$?
+
+# %% [markdown] answer
+# The four softest modes carry about $-3$ of the $-4$ J/(mol K). Their wavenumbers
+# differ between the isomers because the methyl groups of the (Z) isomer are
+# crowded. A reaction entropy of a few J/(mol K) therefore rests on a handful of
+# modes whose harmonic description is questionable. Parts 3 and 4 deal with exactly
+# these modes.
+
+# %% [markdown]
+# ## Exercise · A reaction that changes the number of molecules (optional)
 #
 # $$\mathrm{N_2 + 3\,H_2 \rightleftharpoons 2\,NH_3}$$
 #
 # Measured at 298 K: $\Delta_\mathrm{r}H = -91.8$ kJ/mol, $\Delta_\mathrm{r}S = -198.1$ J/(mol K),
-# $\Delta_\mathrm{r}G = -32.8$ kJ/mol.
-#
-# 1. Compute the reaction with the DFT reference data (`"nitrogen"`, `"hydrogen"`, `"ammonia"`).
-# 2. Which kind of motion is responsible for the large negative $\Delta_\mathrm{r}S$?
-# 3. Evaluate all species at 200 bar instead of 1 bar. What changes in $\Delta_\mathrm{r}G$, and what does this mean for the composition at equilibrium?
+# $\Delta_\mathrm{r}G = -32.8$ kJ/mol. The next cell computes the reaction at 1 bar
+# with the DFT reference data (`h2_dft` is the hydrogen from above).
 
 # %%
-# BEGIN SOLUTION
-# HINT: Load 'nitrogen', 'hydrogen', 'ammonia' with tl.reference.load, build tl.Reaction('N2 + 3 H2 -> 2 NH3', ...). For 200 bar pass p=200e5 to tl.thermochemistry.
-haber = {"N2": tl.reference.load("nitrogen"), "H2": tl.reference.load("hydrogen"), "NH3": tl.reference.load("ammonia")}
-low = tl.Reaction("N2 + 3 H2 -> 2 NH3", {n: tl.thermochemistry(r) for n, r in haber.items()})
-high = tl.Reaction("N2 + 3 H2 -> 2 NH3", {n: tl.thermochemistry(r, p=200e5) for n, r in haber.items()})
-print(low)
-display(low.table().round(1))
-print(f"200 bar: ΔG = {high.dG:.1f} kJ/mol, change {high.dG - low.dG:.1f} = Δn N k_B T ln 200 = {-2 * R * 298.15 * np.log(200) / 1e3:.1f}")
-# END SOLUTION
+n2_dft = tl.reference.load("nitrogen")
+nh3_dft = tl.reference.load("ammonia")
 
-# %% [markdown] solution
-# Translation: four gas molecules become two, and each lost molecule takes 110 to
-# 150 J/(mol K) of translational entropy with it. With all species at 200 bar,
-# $\Delta_\mathrm{r}G$ drops by $2 N k_\mathrm{B}T \ln 200 = 26$ kJ/mol: compression
-# favours the side with fewer molecules. The equilibrium constant referred to 1 bar
-# is unchanged; what changes is the composition that satisfies it.
+haber_species = {
+    "N2": tl.thermochemistry(n2_dft),
+    "H2": tl.thermochemistry(h2_dft),
+    "NH3": tl.thermochemistry(nh3_dft),
+}
+haber_1bar = tl.Reaction("N2 + 3 H2 -> 2 NH3", haber_species)
+print(haber_1bar)
+haber_1bar.table(digits=1)
+
+# %% [markdown]
+# **Question.** Which kind of motion is responsible for the large negative
+# $\Delta_\mathrm{r}S$?
+
+# %% [markdown] answer
+# Translation: four gas molecules become two, and each molecule carries 110 to
+# 150 J/(mol K) of translational entropy.
+
+# %% [markdown]
+# Evaluate all species at 200 bar instead of 1 bar (`p=` in Pa, see
+# `tl.thermochemistry?`) and compare the change of $\Delta_\mathrm{r}G$ with
+# $\Delta n\,N k_\mathrm{B}T\ln 200$, where $\Delta n = -2$ is the change in the
+# number of molecules. The line for N₂ is written out.
+
+# %%
+# HINT: H₂ and NH₃ follow the line for N₂.
+# HINT: The change of ΔG is the difference of the two reactions' .dG values, 200 bar minus 1 bar.
+n2_200bar = tl.thermochemistry(n2_dft, p=200e5)
+h2_200bar = tl.thermochemistry(h2_dft, p=200e5)  # BLANK
+nh3_200bar = tl.thermochemistry(nh3_dft, p=200e5)  # BLANK
+haber_200bar = tl.Reaction("N2 + 3 H2 -> 2 NH3", {"N2": n2_200bar, "H2": h2_200bar, "NH3": nh3_200bar})
+dG_pressure = haber_200bar.dG - haber_1bar.dG  # BLANK
+dn_NkT_ln200 = -2 * N_A * K_B * T * np.log(200) / 1000  # kJ/mol
+
+print(f"ΔG at 200 bar = {haber_200bar.dG:.1f} kJ/mol")
+print(f"change of ΔG = {dG_pressure:.1f} kJ/mol")
+print(f"Δn N k_B T ln 200 = {dn_NkT_ln200:.1f} kJ/mol")
+
+# %% [markdown]
+# **Question.** What does this mean for the composition at equilibrium?
+
+# %% [markdown] answer
+# With all species at 200 bar, $\Delta_\mathrm{r}G$ drops by
+# $2 N k_\mathrm{B}T \ln 200 = 26$ kJ/mol: compression favours the side with fewer
+# molecules. The equilibrium constant referred to 1 bar is unchanged; what changes
+# is the composition that satisfies it.
 
 # %% [markdown]
 # ## What to take away
@@ -331,8 +565,9 @@ print(f"200 bar: ΔG = {high.dG:.1f} kJ/mol, change {high.dG - low.dG:.1f} = Δn
 # - $\Delta_\mathrm{r}G$ of a bond-rearranging reaction is decided by the electronic
 #   energy. Its error is the largest entry in the budget, also for a standard density
 #   functional; only the coupled-cluster energy reaches about 1 kJ/mol here.
-# - Thermal contributions are small in reactions and robust against the method,
-#   which justifies taking geometry and frequencies from a cheaper level.
+# - Thermal contributions are small in reactions and depend little on the method
+#   (1 kJ/mol here), which justifies taking the frequencies from a cheaper level.
+#   The cheaper geometry changes the electronic energy more: 4 kJ/mol here.
 # - $5.7$ kJ/mol are a factor of 10 in $K$. Quantitative equilibrium constants need
 #   every contribution to within about 1 kJ/mol.
 # - When reactant and product are similar, errors cancel, and the soft modes
@@ -341,17 +576,20 @@ print(f"200 bar: ΔG = {high.dG:.1f} kJ/mol, change {high.dG - low.dG:.1f} = Δn
 # **To discuss.** For 2-butene the two methods agree within 1 kJ/mol. Is that
 # evidence that the result is accurate?
 
+# %% [markdown] answer
+# Not by itself. Both calculations share the model: the same rigid-rotor,
+# harmonic-oscillator treatment of the same soft methyl torsions. Agreement between
+# two electronic-structure methods tests only the electronic energy. Both values
+# also lie 0.6 to 1.5 kJ/mol below the measured $-2.9$ kJ/mol.
+
 # %% [markdown]
 # ## Going further (open)
 #
 # - **Four butenes.** Add 1-butene (`C=CCC`) and isobutene (`C=C(C)C`) to the two 2-butenes and compute the equilibrium composition of the mixture at 300 K and at 700 K (GFN2-xTB). Which isomer dominates, and how does the composition shift with temperature? Measurements find isobutene to be the most stable isomer. Which of your numbers would you trust least?
-# - **Your own method ladder.** For an isomer pair of your choice (HCN and HNC `[C-]#[NH+]`; ethanol and dimethyl ether; acetaldehyde and vinyl alcohol `C=CO`) compare GFN2-xTB with a density functional (`engine="pyscf"`, for example `method="b3lyp-d4/def2-svp"`; a few minutes) and, for the smallest molecules, a CCSD(T) single point (`tl.singlepoint(..., engine="pyscf", method="ccsd(t)/cc-pvtz")`). How large are the steps of your ladder?
-# - **What does the geometry cost?** "Mixing levels" used DFT energies from DFT geometries. Evaluate the DFT energy at the xtb geometry instead (`tl.singlepoint(xtb_result, engine="pyscf", method=...)`) for the water-gas shift molecules and quantify the difference.
+# - **Your own sequence of methods.** For an isomer pair of your choice (HCN and HNC `[C-]#[NH+]`; ethanol and dimethyl ether; acetaldehyde and vinyl alcohol `C=CO`) compare GFN2-xTB with a density functional (`engine="pyscf"`, for example `method="b3lyp-d4/def2-svp"`; a few minutes) and, for the smallest molecules, a CCSD(T) single point (`tl.singlepoint(..., engine="pyscf", method="ccsd(t)/cc-pvtz")`). How large are the differences between the levels?
 # - **Pressure and yield.** For the ammonia synthesis, compute the equilibrium mole fraction of NH₃ in a stoichiometric mixture as a function of total pressure at 700 K from your $K$. You need the law of mass action for partial pressures and a root finder (`scipy.optimize.brentq`).
 
-# %% [markdown] solution
-# **Notes.** Butenes: the 2-butenes and isobutene lie within a few kJ/mol, so the
-# ranking is within the error of any cheap method; 1-butene needs its conformers
-# (Part 5), and all four have methyl rotors (Part 4). Geometry: for rigid small
-# molecules the single-point at the cheaper geometry changes reaction energies by
-# well below 1 kJ/mol per molecule; this is why the composite approach is standard.
+# %% [markdown] answer: Notes on these questions
+# Butenes: the 2-butenes and isobutene lie within a few kJ/mol, so the ranking is
+# within the error of any cheap method; 1-butene needs its conformers (Part 5), and
+# all four have methyl rotors (Part 4).

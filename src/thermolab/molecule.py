@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ._options import InvalidInput, InvalidSmiles
 from .constants import AMU, ANGSTROM, BOHR, atomic_mass, atomic_number
 
 # Rotational symmetry number of each point group (n is filled in below).
@@ -30,6 +31,40 @@ def symmetry_number_of(point_group: str) -> int:
         raise ValueError(f"unknown point group {point_group!r}")
     kind, n = match.group(1), int(match.group(2))
     return {"C": n, "D": 2 * n, "S": n // 2}[kind]
+
+
+def _smiles_text(smiles) -> str:
+    if smiles is ...:
+        raise InvalidInput(
+            "from_smiles got ... (Ellipsis, the three dots of an unfinished exercise) "
+            'instead of a SMILES string such as "O".'
+        )
+    if not isinstance(smiles, str):
+        raise InvalidInput(
+            f"from_smiles needs a SMILES string in quotes, such as \"O\" for water; "
+            f"got a value of type {type(smiles).__name__}."
+        )
+    return smiles
+
+
+def _invalid_smiles(smiles: str) -> str:
+    """Error message for a SMILES string that RDKit cannot read."""
+    text = f"{smiles!r} is not a valid SMILES string."
+    if "_" in smiles:
+        text += (
+            " If it is the name of a variable, write it without quotes: "
+            "tl.Molecule.from_smiles(my_smiles)."
+        )
+    elif "0" in smiles:
+        text += " The digit 0 (zero) is not the element O."
+    elif any(c.islower() for c in smiles):
+        text += (
+            " Lowercase letters stand for aromatic atoms in a ring (c1ccccc1 is benzene); "
+            "write other atoms in capitals, as in C or O."
+        )
+    else:
+        text += " SMILES contain element symbols and bonds, no counts: CO₂ is \"O=C=O\"."
+    return text + " See the section SMILES in Part 0."
 
 
 @dataclass(frozen=True)
@@ -100,7 +135,11 @@ class Molecule:
         from rdkit.Chem import AllChem
 
         RDLogger.DisableLog("rdApp.*")
-        rd = Chem.AddHs(Chem.MolFromSmiles(smiles))
+        smiles = _smiles_text(smiles)
+        parsed = Chem.MolFromSmiles(smiles) if smiles.strip() else None
+        if parsed is None:
+            raise InvalidSmiles(_invalid_smiles(smiles))
+        rd = Chem.AddHs(parsed)
         if rd.GetNumAtoms() == 1:
             coords = np.zeros((1, 3))
         else:
@@ -126,12 +165,15 @@ class Molecule:
     def with_coords(self, coords) -> Molecule:
         return replace(self, coords=np.array(coords, dtype=float))
 
-    def with_masses(self, changes: dict[int, float]) -> Molecule:
-        """Copy with the masses (in u) of selected atoms (0-based index) replaced."""
+    def with_masses(self, changes: dict[int, float], name: str | None = None) -> Molecule:
+        """Copy with the masses (in u) of selected atoms (0-based index) replaced.
+
+        ``name`` gives the copy a new name, for example ``name="D2O"``.
+        """
         masses = self.masses.copy()
         for index, mass in changes.items():
             masses[index] = mass
-        return replace(self, masses=masses)
+        return replace(self, masses=masses, name=self.name if name is None else name)
 
     def with_sigma(self, sigma: int) -> Molecule:
         """Copy with a fixed rotational symmetry number instead of the detected one."""

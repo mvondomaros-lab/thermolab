@@ -5,16 +5,40 @@ build-backend = "hatchling.build"
 [project]
 name = "thermolab"
 version = "0.3.0"
-description = "Workshop and Python package for transparent computational thermochemistry: from structures and frequencies to free energies."
+description = "ThermoLab: a Jupyter workshop and a small Python package for molecular thermochemistry (RRHO, quasi-RRHO, hindered rotors, conformer ensembles, solvation)."
 readme = "Readme.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Michael von Domaros" }]
 requires-python = ">=3.12"
 dependencies = ["numpy"]
-keywords = ["thermochemistry", "computational chemistry", "free energy", "teaching"]
+keywords = [
+    "thermochemistry",
+    "computational chemistry",
+    "statistical thermodynamics",
+    "free energy",
+    "partition function",
+    "quasi-RRHO",
+    "xtb",
+    "jupyter",
+    "teaching",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Education",
+    "Topic :: Scientific/Engineering :: Chemistry",
+]
 
 [project.urls]
+Homepage = "https://github.com/mvondomaros-lab/thermolab"
 Repository = "https://github.com/mvondomaros-lab/thermolab"
+Issues = "https://github.com/mvondomaros-lab/thermolab/issues"
 
 [project.optional-dependencies]
 # Everything beyond the pure-NumPy thermochemistry core.

@@ -13,7 +13,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._options import InvalidInput
 from .constants import R, ROOM_TEMPERATURE
+
+_PATTERN = (
+    "The pattern is tl.Ensemble([member_1, member_2], [G_1, G_2], T, degeneracies=[1, 2]); "
+    "a name that already holds a list is written without extra brackets: "
+    "tl.Ensemble(members, free_energies, T)."
+)
 
 
 def populations(free_energies, T: float = ROOM_TEMPERATURE, degeneracies=None) -> np.ndarray:
@@ -57,10 +64,35 @@ class Ensemble:
     degeneracies: np.ndarray | None = None
 
     def __post_init__(self):
+        if self.members is ... or self.free_energies is ... or self.degeneracies is ...:
+            raise InvalidInput(
+                "tl.Ensemble got ... (Ellipsis, the three dots of an unfinished exercise) "
+                f"instead of a list. {_PATTERN}"
+            )
+        if isinstance(self.members, (str, bytes)) or not hasattr(self.members, "__len__"):
+            raise InvalidInput(f"tl.Ensemble needs a list of members first. {_PATTERN}")
         object.__setattr__(self, "members", tuple(self.members))
-        object.__setattr__(self, "free_energies", np.asarray(self.free_energies, dtype=float))
-        if len(self.members) != len(self.free_energies):
-            raise ValueError("one free energy per member is required")
+        try:
+            energies = np.asarray(self.free_energies, dtype=float)
+        except (TypeError, ValueError):
+            raise InvalidInput(
+                "tl.Ensemble needs the free energies as a list of numbers in kJ/mol "
+                f"(for example thermo.G of each member). {_PATTERN}"
+            ) from None
+        if energies.ndim != 1 or len(energies) != len(self.members):
+            raise InvalidInput(
+                f"tl.Ensemble got {len(self.members)} member(s) and free energies of shape "
+                f"{energies.shape}; it needs one free energy per member, each list in one pair "
+                f"of square brackets. {_PATTERN}"
+            )
+        object.__setattr__(self, "free_energies", energies)
+        if self.degeneracies is not None:
+            counts = np.asarray(self.degeneracies)
+            if counts.ndim != 1 or len(counts) != len(self.members):
+                raise InvalidInput(
+                    f"tl.Ensemble got {len(self.members)} member(s) and degeneracies "
+                    f"{self.degeneracies}; it needs one count per member. {_PATTERN}"
+                )
 
     def __len__(self) -> int:
         return len(self.members)
@@ -110,14 +142,29 @@ class Ensemble:
         g = self.free_energies if free_energies is None else free_energies
         return Ensemble(self.members, g, T, self.degeneracies)
 
-    def table(self):
+    def table(self, digits: int | None = 2):
+        """One row per conformer: point group, symmetry number, how often it is
+        counted (2 for a conformer with a distinct mirror image), free energy
+        relative to the lowest conformer, and population.
+
+        Point group and symmetry number appear when the members carry molecules,
+        the count when the ensemble has degeneracies. Values are rounded to
+        ``digits`` decimals; ``digits=None`` keeps them unrounded.
+        """
         import pandas as pd
 
         names = [getattr(m, "name", "") or str(i + 1) for i, m in enumerate(self.members)]
-        return pd.DataFrame(
-            {"dG / kJ/mol": self.relative, "p": self.populations},
-            index=pd.Index(names, name="conformer"),
-        )
+        columns = {}
+        molecules = [getattr(m, "molecule", m) for m in self.members]
+        if all(hasattr(m, "point_group") for m in molecules):
+            columns["point group"] = [m.point_group() for m in molecules]
+            columns["σ"] = [m.symmetry_number for m in molecules]
+        if self.degeneracies is not None:
+            columns["counted"] = np.asarray(self.degeneracies, dtype=int)
+        columns["dG / kJ/mol"] = self.relative
+        columns["p"] = self.populations
+        frame = pd.DataFrame(columns, index=pd.Index(names, name="conformer"))
+        return frame if digits is None else frame.round(digits)
 
     def __repr__(self) -> str:
         return (

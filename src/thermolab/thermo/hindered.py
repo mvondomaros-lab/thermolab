@@ -11,8 +11,32 @@ import math
 
 import numpy as np
 
+from .._options import InvalidValue
 from ..constants import C_CM, H, HBAR, K_B
 from .contributions import Contribution
+
+# A torsion barrier in J per molecule lies far below this value (602 kJ/mol);
+# a number above it is a barrier in kJ/mol that was not converted.
+LARGEST_BARRIER = 1e-18  # J
+LARGEST_INERTIA = 1e-40  # kg m^2
+
+
+def _check(function: str, barrier=None, inertia=None) -> None:
+    """Refuse a barrier or a moment of inertia in the wrong unit."""
+    if barrier is not None and not 0 <= barrier < LARGEST_BARRIER:
+        reason = (
+            "a negative barrier has no meaning" if barrier < 0 else "this looks like kJ/mol"
+        )
+        raise InvalidValue(
+            f"thermo.{function} takes the barrier V0 in J per molecule (10 kJ/mol are "
+            f"1.66e-20 J); got {barrier:g}: {reason}. Convert a barrier in kJ/mol "
+            "first: barrier * 1000 / N_A."
+        )
+    if inertia is not None and not 0 < inertia < LARGEST_INERTIA:
+        raise InvalidValue(
+            f"thermo.{function} takes the moment of inertia in kg m² (a methyl group: "
+            f"about 5e-47 kg m²); got {inertia:g}. rotor.reduced_inertia returns it in this unit."
+        )
 
 
 def rotor_levels(barrier: float, inertia: float, fold: int = 3, size: int = 100) -> np.ndarray:
@@ -25,6 +49,7 @@ def rotor_levels(barrier: float, inertia: float, fold: int = 3, size: int = 100)
     fold : number n of equivalent minima per full turn.
     size : plane waves m = -size ... size.
     """
+    _check("rotor_levels", barrier, inertia)
     m = np.arange(-size, size + 1)
     hamiltonian = np.diag(HBAR**2 * m**2 / (2 * inertia) + barrier / 2)
     coupling = np.full(len(m) - fold, -barrier / 4)
@@ -52,19 +77,26 @@ def levels_contribution(levels, T: float, sigma: int = 1, name: str = "levels") 
 
 
 def hindered_rotor(barrier, inertia, T, fold: int = 3, sigma: int | None = None, size: int = 100):
-    """Hindered rotor contribution; ``sigma`` defaults to ``fold`` (e.g. 3 for methyl)."""
+    """Hindered rotor contribution; ``sigma`` defaults to ``fold`` (e.g. 3 for methyl).
+
+    ``barrier`` is V0 in J per molecule, ``inertia`` the reduced moment of inertia
+    in kg m^2, ``T`` the temperature in K.
+    """
+    _check("hindered_rotor", barrier, inertia)
     levels = rotor_levels(barrier, inertia, fold, size)
     return levels_contribution(levels, T, fold if sigma is None else sigma, "hindered rotor")
 
 
 def free_rotor(inertia, T, sigma: int = 1) -> Contribution:
     """Classical free rotor: q = sqrt(8 pi^3 I k_B T) / (sigma h), U = k_B T / 2."""
+    _check("free_rotor", inertia=inertia)
     lnq = math.log(math.sqrt(8 * math.pi**3 * inertia * K_B * T) / (sigma * H))
     return Contribution("free rotor", lnq, 0.5 * K_B * T, K_B * (lnq + 0.5), 0.5 * K_B)
 
 
 def torsion_wavenumber(barrier: float, inertia: float, fold: int = 3) -> float:
-    """Harmonic wavenumber (1/cm) at the bottom of the well: k = n^2 V_0 / 2."""
+    """Harmonic wavenumber (1/cm) at the bottom of the well: k = n^2 V_0 / 2 (V_0 in J)."""
+    _check("torsion_wavenumber", barrier, inertia)
     omega = fold * math.sqrt(barrier / (2 * inertia))
     return omega / (2 * math.pi * C_CM)
 

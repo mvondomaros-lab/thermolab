@@ -12,11 +12,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .._numbers import NotANumber
 from ..constants import AMU, H, K_B, STANDARD_PRESSURE
 
 
 @dataclass(frozen=True)
-class Contribution:
+class Contribution(NotANumber):
     """One factor of the molecular partition function and what follows from it.
 
     Attributes
@@ -35,6 +36,11 @@ class Contribution:
     S: float
     Cv: float
     zpe: float = 0.0
+
+    _number_hint = (
+        "use one of its values, per molecule: .S (entropy in J/K), .U (energy in J) or "
+        ".lnq. For example hindered.S * N_A is the entropy in J/(mol K)."
+    )
 
 
 def translation(mass: float, T: float, p: float = STANDARD_PRESSURE) -> Contribution:

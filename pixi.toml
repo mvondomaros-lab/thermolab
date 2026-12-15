@@ -1,6 +1,11 @@
 [workspace]
 channels = ["https://prefix.dev/conda-forge"]
 name = "thermolab"
+description = "ThermoLab: a Jupyter workshop and a small Python package for molecular thermochemistry."
+authors = ["Michael von Domaros"]
+license = "MIT"
+repository = "https://github.com/mvondomaros-lab/thermolab"
+readme = "Readme.md"
 platforms = ["linux-64", "osx-arm64"]
 version = "0.3.0"
 

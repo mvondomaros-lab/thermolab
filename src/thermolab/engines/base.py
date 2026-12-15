@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .._numbers import NotANumber
 from ..molecule import Molecule
 
 
@@ -21,7 +22,7 @@ class EngineError(RuntimeError):
 
 
 @dataclass(frozen=True)
-class Result:
+class Result(NotANumber):
     """Outcome of an electronic-structure calculation.
 
     Attributes
@@ -42,6 +43,11 @@ class Result:
     method: str = ""
     solvent: str | None = None
     extra: dict = field(default_factory=dict)
+
+    _number_hint = (
+        "use one of its values: .energy (electronic energy in Hartree), .frequencies or "
+        ".molecule. For example (in_water.energy - in_gas.energy) * HARTREE_KJ_PER_MOL."
+    )
 
     @property
     def name(self) -> str:

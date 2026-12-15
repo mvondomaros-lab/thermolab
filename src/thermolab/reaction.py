@@ -6,6 +6,7 @@ import math
 import re
 from dataclasses import dataclass
 
+from ._options import InvalidValue
 from .constants import K_B, R, ROOM_TEMPERATURE, STANDARD_CONCENTRATION, STANDARD_PRESSURE
 
 LN10 = math.log(10)
@@ -30,17 +31,25 @@ def decade(T: float = ROOM_TEMPERATURE) -> float:
     return R * T * LN10 / 1e3
 
 
+_EQUATION_FORM = (
+    'Write it as "2 H2O -> H3O+ + OH-": the two sides separated by ->, the species '
+    "by + with a space on both sides, a coefficient in front of a name."
+)
+
+
 def parse_equation(equation: str) -> dict[str, float]:
     """``"CO + H2O -> CO2 + H2"`` -> ``{"CO": -1, "H2O": -1, "CO2": 1, "H2": 1}``."""
     sides = re.split(r"\s*(?:->|=>|<=>|=|⇌|→)\s*", equation.strip())
     if len(sides) != 2:
-        raise ValueError(f"cannot read reaction {equation!r}")
+        raise InvalidValue(f"cannot read the reaction {equation!r}. {_EQUATION_FORM}")
     coefficients: dict[str, float] = {}
     for sign, side in zip((-1, 1), sides):
         for term in re.split(r"\s+\+\s+", side.strip()):
             match = re.fullmatch(r"(\d+(?:\.\d+)?)?\s*(\S+)", term.strip())
-            if not match:
-                raise ValueError(f"cannot read term {term!r}")
+            if not match or match.group(2) in ("-", "+", ">"):
+                raise InvalidValue(
+                    f"cannot read {term.strip()!r} in the reaction {equation!r}. {_EQUATION_FORM}"
+                )
             name = match.group(2)
             coefficients[name] = coefficients.get(name, 0.0) + sign * float(match.group(1) or 1)
     return coefficients
@@ -69,14 +78,25 @@ class Reaction:
         coefficients = parse_equation(self.equation)
         missing = set(coefficients) - set(self.species)
         if missing:
-            raise KeyError(f"no data for {sorted(missing)}")
+            raise InvalidValue(
+                f"The reaction {self.equation!r} uses the name(s) {', '.join(sorted(missing))}, "
+                f"which the dictionary of species does not contain. Its names are: "
+                f"{', '.join(map(str, self.species))}. Write the names in the equation "
+                "exactly as in the dictionary."
+            )
         return coefficients
 
     @property
     def T(self) -> float:
         temperatures = {round(getattr(s, "T", ROOM_TEMPERATURE), 6) for s in self.species.values()}
         if len(temperatures) != 1:
-            raise ValueError("all species must be evaluated at the same temperature")
+            listed = ", ".join(
+                f"{name} {getattr(s, 'T', ROOM_TEMPERATURE):g} K" for name, s in self.species.items()
+            )
+            raise InvalidValue(
+                f"All species of a reaction must be evaluated at the same temperature ({listed}). "
+                "Give every tl.thermochemistry the same T=."
+            )
         return temperatures.pop()
 
     def _delta(self, attribute: str) -> float:
@@ -122,16 +142,20 @@ class Reaction:
     def pK(self) -> float:
         return -self.lnK / LN10
 
-    def table(self):
-        """Contributions of each kind of motion to the reaction quantities."""
+    def table(self, digits: int | None = 2):
+        """Contributions of each kind of motion to the reaction quantities.
+
+        Values are rounded to ``digits`` decimals; ``digits=None`` keeps them unrounded.
+        """
 
         total = None
         for name, nu in self.coefficients.items():
-            part = self.species[name].table() * nu
+            part = self.species[name].table(digits=None) * nu
             total = part if total is None else total.add(part, fill_value=0.0)
         total.index.name = self.equation
         order = [row for row in total.index if row != "total"] + ["total"]
-        return total.loc[order]
+        total = total.loc[order]
+        return total if digits is None else total.round(digits)
 
     def __repr__(self) -> str:
         return (

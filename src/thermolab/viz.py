@@ -17,6 +17,7 @@ COLORS = {
     "rotation": "#66CCEE",
     "vibration": "#228833",
     "electronic": "#BBBBBB",
+    "electronic degeneracy": "#BBBBBB",
     "pV": "#CCBB44",
     "hindered rotor": "#EE6677",
     "free rotor": "#AA3377",
@@ -105,10 +106,10 @@ def contributions(*thermos, labels=None, quantity: str = "G", ax=None):
     width = 0.8 / len(thermos)
     rows = []
     for t in thermos:
-        table = t.table().drop(index=["electronic energy", "total"])
+        table = t.table(digits=None).drop(index=["electronic energy", "total"])
         rows += [r for r in table.index if r not in rows]
     for k, (t, label) in enumerate(zip(thermos, labels)):
-        table = t.table()
+        table = t.table(digits=None)
         values = [table[column].get(r, 0.0) for r in rows]
         x = np.arange(len(rows)) + (k - (len(thermos) - 1) / 2) * width
         colors = [COLORS.get(r, "#888888") for r in rows]

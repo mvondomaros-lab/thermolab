@@ -5,6 +5,7 @@ Fast enough for interactive work: seconds for molecules with tens of atoms.
 
 from __future__ import annotations
 
+import math
 import re
 import shutil
 
@@ -163,6 +164,10 @@ def scan(
     key = _method(method)
     i, j, k, m = (a + 1 for a in dihedral)
     begin = dihedral_angle(molecule.coords, dihedral) if start is None else start
+    if abs(abs(dihedral_angle(molecule.coords, dihedral)) - 180.0) < 0.1:
+        # xtb's dihedral constraint has no force at exactly 180 degrees: the scan
+        # would stay at the start. A small turn of the first atom gives it one.
+        molecule = molecule.with_coords(_turn_atom(molecule.coords, dihedral, 0.5))
     control = (
         "$constrain\n force constant=1.0\n"
         f" dihedral: {i},{j},{k},{m},{begin:.4f}\n"
@@ -239,6 +244,19 @@ def crest_conformers(
             )
         )
     return results
+
+
+def _turn_atom(coords, dihedral, degrees: float) -> np.ndarray:
+    """Coordinates with the first atom of ``dihedral`` turned about the central bond."""
+    i, j, k, _ = dihedral
+    coords = np.array(coords, dtype=float)
+    axis = coords[k] - coords[j]
+    axis /= np.linalg.norm(axis)
+    v = coords[i] - coords[j]
+    t = math.radians(degrees)
+    turned = v * math.cos(t) + np.cross(axis, v) * math.sin(t) + axis * (axis @ v) * (1 - math.cos(t))
+    coords[i] = coords[j] + turned
+    return coords
 
 
 def dihedral_angle(coords, atoms) -> float:

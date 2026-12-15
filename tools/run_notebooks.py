@@ -7,12 +7,15 @@ run the solved notebooks in ``solutions`` instead (``pixi run test-notebooks``).
 
 Each notebook runs in a process of its own with a time limit, and is tried a
 second time if it does not finish: kernels occasionally stall on busy machines.
+The error budget of a run goes to a temporary file, never into the user's table.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -54,6 +57,8 @@ def main() -> int:
         ROOT / (sys.argv[1] if len(sys.argv) > 1 else "notebooks")
     ).resolve()  # absolute paths work too
     selected = sys.argv[2:]
+    budget = Path(tempfile.mkdtemp(prefix="thermolab-budget-")) / "budget.json"
+    environment = {**os.environ, "THERMOLAB_BUDGET": str(budget)}
     failed = 0
     for path in sorted(folder.glob("*.ipynb")):
         if selected and path.stem[:2] not in selected:
@@ -67,6 +72,7 @@ def main() -> int:
                     capture_output=True,
                     text=True,
                     timeout=LIMIT,
+                    env=environment,
                 )
             except subprocess.TimeoutExpired:
                 status = f"FAILED: no result within {LIMIT} s"

@@ -1,0 +1,289 @@
+{
+ "0.1": {
+  "title": "Thermal energy",
+  "hints": [
+   "N k_B T is a product of three factors. For one mole, N is the Avogadro constant, which the first line imports as N_A.",
+   "Multiply N_A, K_B and T with *. The product is in J/mol; divide it by 1000 to get kJ/mol."
+  ],
+  "solution": "from thermolab.constants import K_B, N_A\n\nT = 298.15  # K\n\nNkT = N_A * K_B * T / 1000\n\nprint(f\"N k_B T = {NkT:.2f} kJ/mol\")"
+ },
+ "1.1": {
+  "title": "Translation",
+  "hints": [
+   "Translate the second formula symbol by symbol, as in the line for the wavelength: k_B is K_B, Λ³ is wavelength**3. The denominator p Λ³ needs parentheses.",
+   "For the entropy, N k_B becomes R (one mole); ln is np.log, and 5/2 can be written as 2.5."
+  ],
+  "solution": "T = 298.15  # K\np = 1.0e5  # Pa\nm = water_thermo.molecule.mass * AMU  # mass of one molecule in kg\n\nwavelength = H / np.sqrt(2 * np.pi * m * K_B * T)\nq_per_N = K_B * T / (p * wavelength**3)\nS_trans = R * (np.log(q_per_N) + 2.5)\n\nprint(f\"Λ = {wavelength * 1e12:.2f} pm\")\nprint(f\"q_trans/N = {q_per_N:.3e}\")\nprint(f\"S_trans = {S_trans:.2f} J/(mol K)\")\nprint(f\"ThermoLab: S_trans = {water_thermo['translation'].S * N_A:.2f} J/(mol K)\")  # per molecule × N_A"
+ },
+ "1.2": {
+  "title": "Rotation",
+  "hints": [
+   "q_rot is the square root of π, divided by σ, times the product of the three factors.",
+   "The entropy follows the pattern of S_trans in the previous exercise, with 1.5 instead of 2.5."
+  ],
+  "solution": "moments = water_thermo.molecule.moments_of_inertia()  # kg m²\nsigma = water_thermo.molecule.symmetry_number\nprint(\"point group:\", water_thermo.molecule.point_group(), \" σ =\", sigma)\nprint(\"Θ_rot / K:\", np.round(thermo.rotational_temperatures(moments), 1))\n\nfactors = np.sqrt(8 * np.pi**2 * moments * K_B * T / H**2)\nq_rot = np.sqrt(np.pi) / sigma * np.prod(factors)\nS_rot = R * (np.log(q_rot) + 1.5)\n\nprint(f\"q_rot = {q_rot:.1f}\")\nprint(f\"S_rot = {S_rot:.2f} J/(mol K)\")\nprint(f\"ThermoLab: S_rot = {water_thermo['rotation'].S * N_A:.2f} J/(mol K)\")"
+ },
+ "1.3": {
+  "title": "Symmetry number",
+  "hints": [
+   "An option is written in the parentheses after the result, separated by a comma, as name=value; the help of tl.thermochemistry shows the example T=500.",
+   "The differences follow the pattern of dH_sigma, with .S and .G instead of .H."
+  ],
+  "solution": "benzene_thermo = tl.thermochemistry(benzene_result)  # σ from the point group\nbenzene_sigma1 = tl.thermochemistry(benzene_result, sigma=1)\ndH_sigma = benzene_sigma1.H - benzene_thermo.H\ndS_sigma = benzene_sigma1.S - benzene_thermo.S\ndG_sigma = benzene_sigma1.G - benzene_thermo.G\nminus_NkT_ln12 = -N_A * K_B * 298.15 * np.log(12) / 1000  # kJ/mol\n\nprint(f\"ΔH = {dH_sigma:.2f} kJ/mol\")\nprint(f\"ΔS = {dS_sigma:.2f} J/(mol K)\")\nprint(f\"ΔG = {dG_sigma:.2f} kJ/mol\")\nprint(f\"−N k_B T ln 12 = {minus_NkT_ln12:.2f} kJ/mol\")"
+ },
+ "1.4": {
+  "title": "A linear molecule",
+  "hints": [
+   "Follow the cells for water at the top of this notebook: tl.Molecule.from_smiles, then tl.optfreq, then tl.thermochemistry, each applied to the result of the previous line.",
+   "Give the molecule a name with name=\"CO2\", as for water. The second line works on co2, the third on co2_result."
+  ],
+  "solution": "co2 = tl.Molecule.from_smiles(\"O=C=O\", name=\"CO2\")\nco2_result = tl.optfreq(co2)\nco2_thermo = tl.thermochemistry(co2_result)\n\nprint(\"shape:\", co2_result.molecule.shape, \" point group:\", co2_result.molecule.point_group())\nprint(\"wavenumbers / cm⁻¹:\", np.round(co2_result.frequencies, 1))\nviz.view(co2_result)"
+ },
+ "1.5": {
+  "title": "Isotopes",
+  "hints": [
+   "The first line follows water_thermo above, applied to d2o_result.",
+   "The second line is the subtraction from the text, written with the two thermochemistry results."
+  ],
+  "solution": "d2o_thermo = tl.thermochemistry(d2o_result)\nisotope_difference = d2o_thermo - water_thermo\n\nprint(f\"zero-point energy: H₂O {water_thermo.ZPE:.1f} kJ/mol, D₂O {d2o_thermo.ZPE:.1f} kJ/mol\")\nisotope_difference"
+ },
+ "1.6": {
+  "title": "Your molecule (optional)",
+  "hints": [
+   "The same three steps as for CO₂, with my_smiles in place of the SMILES string."
+  ],
+  "solution": "my_smiles = \"N\"  # ammonia\nmy_measured = 192.8  # J/(mol K)\n\nmy_molecule = tl.Molecule.from_smiles(my_smiles)\nmy_result = tl.optfreq(my_molecule)\nmy_thermo = tl.thermochemistry(my_result)\n\nprint(\"point group:\", my_result.molecule.point_group(), \" σ =\", my_result.molecule.symmetry_number)\nprint(f\"S = {my_thermo.S:.1f} J/(mol K), measured {my_measured} J/(mol K)\")"
+ },
+ "2.1": {
+  "title": "Mixing levels",
+  "hints": [
+   "Follow the line for CO: the GFN2-xTB result of each molecule (water_result, ...) with energy= set to the energy of its DFT result.",
+   "The DFT results are water_dft, co2_dft and h2_dft; their energies are water_dft.energy and so on."
+  ],
+  "solution": "co_mixed = tl.thermochemistry(co_result, energy=co_dft.energy)\nwater_mixed = tl.thermochemistry(water_result, energy=water_dft.energy)\nco2_mixed = tl.thermochemistry(co2_result, energy=co2_dft.energy)\nh2_mixed = tl.thermochemistry(h2_result, energy=h2_dft.energy)\n\nmixed_species = {\"CO\": co_mixed, \"H2O\": water_mixed, \"CO2\": co2_mixed, \"H2\": h2_mixed}\nwgs_mixed = tl.Reaction(\"CO + H2O -> CO2 + H2\", mixed_species)\ndG_thermal = wgs_mixed.dG - wgs_dft.dG\n\nprint(f\"ΔG, GFN2-xTB structures with DFT energies: {wgs_mixed.dG:.2f} kJ/mol\")\nprint(f\"ΔG, B3LYP-D4 throughout:                   {wgs_dft.dG:.2f} kJ/mol\")\nprint(f\"difference:                                {dG_thermal:.2f} kJ/mol\")"
+ },
+ "2.2": {
+  "title": "Van 't Hoff",
+  "hints": [
+   "lnK_high follows the line for lnK_low. The slope translates the difference quotient of the text; 1/T is written 1 / T_high.",
+   "N k_B for one mole is N_A * K_B. Multiply it by the slope, put a minus sign in front and divide by 1000."
+  ],
+  "solution": "T_low = 295.0  # K\nT_high = 305.0  # K\n\nlnK_low = wgs_dft_at(T_low).lnK\nlnK_high = wgs_dft_at(T_high).lnK\nslope = (lnK_high - lnK_low) / (1 / T_high - 1 / T_low)\ndH_vant_hoff = -N_A * K_B * slope / 1000\n\nwgs_dft_300 = wgs_dft_at(300.0)\nprint(f\"van 't Hoff: ΔH = {dH_vant_hoff:.1f} kJ/mol\")\nprint(f\"directly:    ΔH = {wgs_dft_300.dH:.1f} kJ/mol\")"
+ },
+ "2.3": {
+  "title": "The temperature at which K = 1",
+  "hints": [
+   "Each line follows the line for CO: the DFT result of the molecule, energy= its CCSD(T) energy, and T=T.",
+   "The CCSD(T) results are water_cc, co2_cc and h2_cc; their energies are water_cc.energy and so on."
+  ],
+  "solution": "def wgs_cc_at(T):\n    \"\"\"Water-gas shift reaction at temperature T: B3LYP-D4 thermal part, CCSD(T) energies.\"\"\"\n    co_T = tl.thermochemistry(co_dft, energy=co_cc.energy, T=T)\n    water_T = tl.thermochemistry(water_dft, energy=water_cc.energy, T=T)\n    co2_T = tl.thermochemistry(co2_dft, energy=co2_cc.energy, T=T)\n    h2_T = tl.thermochemistry(h2_dft, energy=h2_cc.energy, T=T)\n    return tl.Reaction(\"CO + H2O -> CO2 + H2\", {\"CO\": co_T, \"H2O\": water_T, \"CO2\": co2_T, \"H2\": h2_T})\n\n\nlnK_cc = np.array([wgs_cc_at(T).lnK for T in temperatures])\n\nfig, ax = plt.subplots(figsize=(5.5, 3.6), layout=\"constrained\")\nax.plot(temperatures, lnK_dft, \"o-\", ms=3, label=\"B3LYP-D4\")\nax.plot(temperatures, lnK_cc, \"o-\", ms=3, label=\"CCSD(T) energies\")\nax.axhline(0, color=\"0.5\", lw=0.8)\nax.axvline(1100, color=\"0.5\", lw=0.8, ls=\":\")\nax.set_xlabel(\"T / K\")\nax.set_ylabel(\"ln K\")\nax.legend(frameon=False);"
+ },
+ "2.4": {
+  "title": "Entropy of the softest modes",
+  "hints": [
+   "S_soft_E follows the line for S_soft_Z, with the wavenumbers of the (E) isomer.",
+   "The reaction goes from Z to E: the contribution to ΔS is product minus reactant."
+  ],
+  "solution": "z_soft = z_dft.frequencies[:4]  # cm⁻¹\ne_soft = e_dft.frequencies[:4]  # cm⁻¹\n\nS_soft_Z = np.sum(thermo.oscillator_entropy(z_soft, T)) * N_A\nS_soft_E = np.sum(thermo.oscillator_entropy(e_soft, T)) * N_A\ndS_soft = S_soft_E - S_soft_Z\n\nprint(f\"four softest modes: S(Z) = {S_soft_Z:.2f} J/(mol K), S(E) = {S_soft_E:.2f} J/(mol K)\")\nprint(f\"their contribution to ΔS = {dS_soft:.2f} J/(mol K)\")\nprint(f\"total ΔS (B3LYP-D4) = {butene_dft.dS:.2f} J/(mol K)\")"
+ },
+ "2.5": {
+  "title": "A reaction that changes the number of molecules (optional)",
+  "hints": [
+   "H₂ and NH₃ follow the line for N₂.",
+   "The change of ΔG is the difference of the two reactions' .dG values, 200 bar minus 1 bar."
+  ],
+  "solution": "n2_200bar = tl.thermochemistry(n2_dft, p=200e5)\nh2_200bar = tl.thermochemistry(h2_dft, p=200e5)\nnh3_200bar = tl.thermochemistry(nh3_dft, p=200e5)\nhaber_200bar = tl.Reaction(\"N2 + 3 H2 -> 2 NH3\", {\"N2\": n2_200bar, \"H2\": h2_200bar, \"NH3\": nh3_200bar})\ndG_pressure = haber_200bar.dG - haber_1bar.dG\ndn_NkT_ln200 = -2 * N_A * K_B * T * np.log(200) / 1000  # kJ/mol\n\nprint(f\"ΔG at 200 bar = {haber_200bar.dG:.1f} kJ/mol\")\nprint(f\"change of ΔG = {dG_pressure:.1f} kJ/mol\")\nprint(f\"Δn N k_B T ln 200 = {dn_NkT_ln200:.1f} kJ/mol\")"
+ },
+ "3.1": {
+  "title": "Free energy of one mode",
+  "hints": [
+   "G = U - T S. U_40 is in kJ/mol, S_40 in J/(mol K): divide T * S_40 by 1000.",
+   "The three lines for 20 cm⁻¹ follow the three lines for 40 cm⁻¹, with 20.0 instead of 40.0."
+  ],
+  "solution": "U_40 = thermo.oscillator_energy(40.0, T) * N_A / 1000  # kJ/mol\nS_40 = thermo.oscillator_entropy(40.0, T) * N_A  # J/(mol K)\nG_40 = U_40 - T * S_40 / 1000\nU_20 = thermo.oscillator_energy(20.0, T) * N_A / 1000\nS_20 = thermo.oscillator_entropy(20.0, T) * N_A\nG_20 = U_20 - T * S_20 / 1000\nNkT_ln2 = N_A * K_B * T * np.log(2) / 1000  # kJ/mol\n\nprint(f\"G(40 cm⁻¹) = {G_40:.2f} kJ/mol\")\nprint(f\"G(20 cm⁻¹) = {G_20:.2f} kJ/mol\")\nprint(f\"G(20 cm⁻¹) - G(40 cm⁻¹) = {G_20 - G_40:.2f} kJ/mol\")\nprint(f\"N k_B T ln 2 = {NkT_ln2:.2f} kJ/mol\")"
+ },
+ "3.2": {
+  "title": "The benzene dimer",
+  "hints": [
+   "Follow the cell for formic acid: the same function association, with benzene_result and benzene_dimer_result.",
+   "The model is chosen with vib=\"grimme\" or vib=\"truhlar\"."
+  ],
+  "solution": "benzene_harmonic = association(benzene_result, benzene_dimer_result)\nbenzene_grimme = association(benzene_result, benzene_dimer_result, vib=\"grimme\")\nbenzene_truhlar = association(benzene_result, benzene_dimer_result, vib=\"truhlar\")\n\nbenzene_models = pd.DataFrame(\n    {\n        \"harmonic\": [benzene_harmonic.dH, benzene_harmonic.dS, benzene_harmonic.dG],\n        \"grimme\": [benzene_grimme.dH, benzene_grimme.dS, benzene_grimme.dG],\n        \"truhlar\": [benzene_truhlar.dH, benzene_truhlar.dS, benzene_truhlar.dG],\n    },\n    index=[\"ΔH / kJ/mol\", \"ΔS / J/(mol K)\", \"ΔG / kJ/mol\"],\n)\nbenzene_models.round(1)"
+ },
+ "3.3": {
+  "title": "From the saddle point to the minimum",
+  "hints": [
+   "Optimisation and frequencies: tl.optfreq, as for every molecule so far. The barrier is the energy of the saddle point minus that of the minimum.",
+   "The energies (.energy) are in Hartree; HARTREE_KJ_PER_MOL converts the difference to kJ/mol."
+  ],
+  "solution": "displaced_coords = nh3_saddle.molecule.coords + 0.3 * nh3_saddle.modes[0]  # Å\nnh3_displaced = tl.Molecule((\"N\", \"H\", \"H\", \"H\"), displaced_coords, name=\"NH3\")\n\nnh3_minimum = tl.optfreq(nh3_displaced)\nbarrier_nh3 = (nh3_saddle.energy - nh3_minimum.energy) * HARTREE_KJ_PER_MOL\n\nprint(\"point group:\", nh3_minimum.molecule.point_group())\nprint(\"wavenumbers / cm⁻¹:\", np.round(nh3_minimum.frequencies))\nprint(f\"inversion barrier = {barrier_nh3:.1f} kJ/mol\")"
+ },
+ "3.4": {
+  "title": "Scaled soft modes",
+  "hints": [
+   "The dimer gets the scaled wavenumbers nu; the monomer stays as it is. Both use the model vib.",
+   "Dimer: tl.thermochemistry(benzene_dimer_result, ...) with frequencies=nu and vib=vib. Monomer: as in association, with benzene_result."
+  ],
+  "solution": "def scaled_association(factor, vib):\n    \"\"\"ΔG (kJ/mol) of the benzene dimerisation with the dimer's modes below 100 cm⁻¹ multiplied by factor.\"\"\"\n    nu = benzene_dimer_result.frequencies.copy()  # a copy: the stored result stays unchanged\n    soft = (nu > 0) & (nu < 100)\n    nu[soft] = factor * nu[soft]\n    dimer_thermo = tl.thermochemistry(benzene_dimer_result, frequencies=nu, vib=vib)\n    monomer_thermo = tl.thermochemistry(benzene_result, vib=vib)\n    scaled = tl.Reaction(\"2 M -> D\", {\"M\": monomer_thermo, \"D\": dimer_thermo})\n    return scaled.dG\n\n\nscaled_models = pd.DataFrame(\n    {\n        \"harmonic\": [scaled_association(0.7, \"harmonic\"), scaled_association(1.0, \"harmonic\"), scaled_association(1.3, \"harmonic\")],\n        \"grimme\": [scaled_association(0.7, \"grimme\"), scaled_association(1.0, \"grimme\"), scaled_association(1.3, \"grimme\")],\n        \"truhlar\": [scaled_association(0.7, \"truhlar\"), scaled_association(1.0, \"truhlar\"), scaled_association(1.3, \"truhlar\")],\n    },\n    index=[\"× 0.7\", \"× 1.0\", \"× 1.3\"],\n)\nscaled_models.round(2)"
+ },
+ "3.5": {
+  "title": "Host and guest",
+  "hints": [
+   "In host_guest, guest and complex follow the line for the host, with guest_result and complex_result.",
+   "The thermal contributions follow thermal_harmonic, with hg_grimme and hg_truhlar."
+  ],
+  "solution": "def host_guest(vib):\n    \"\"\"Reaction host + guest -> complex with the vibrational model vib.\"\"\"\n    host_thermo = tl.thermochemistry(host_result, vib=vib)\n    guest_thermo = tl.thermochemistry(guest_result, vib=vib)\n    complex_thermo = tl.thermochemistry(complex_result, vib=vib)\n    return tl.Reaction(\"H + G -> C\", {\"H\": host_thermo, \"G\": guest_thermo, \"C\": complex_thermo})\n\n\nhg_harmonic = host_guest(\"harmonic\")\nhg_grimme = host_guest(\"grimme\")\nhg_truhlar = host_guest(\"truhlar\")\n\nthermal_harmonic = hg_harmonic.dG - hg_harmonic.dE\nthermal_grimme = hg_grimme.dG - hg_grimme.dE\nthermal_truhlar = hg_truhlar.dG - hg_truhlar.dE\n\nprint(f\"harmonic: thermal contribution {thermal_harmonic:.1f} kJ/mol, ΔG = {hg_harmonic.dG:.1f} kJ/mol\")\nprint(f\"grimme:   thermal contribution {thermal_grimme:.1f} kJ/mol, ΔG = {hg_grimme.dG:.1f} kJ/mol\")\nprint(f\"truhlar:  thermal contribution {thermal_truhlar:.1f} kJ/mol, ΔG = {hg_truhlar.dG:.1f} kJ/mol\")"
+ },
+ "3.6": {
+  "title": "Your own complex (optional)",
+  "hints": [
+   "Follow the cell for benzene: tl.optfreq, then tl.dock with the result twice, then tl.optfreq of the pair.",
+   "The three reactions follow the exercise on the benzene dimer, each with T=my_T as a further option."
+  ],
+  "solution": "my_smiles = \"O\"  # water\nmy_T = 298.15  # K\n\nmy_molecule = tl.Molecule.from_smiles(my_smiles)\nmy_result = tl.optfreq(my_molecule)\nmy_pair = tl.dock(my_result, my_result)\nmy_dimer_result = tl.optfreq(my_pair)\nmy_harmonic = association(my_result, my_dimer_result, T=my_T)\nmy_grimme = association(my_result, my_dimer_result, vib=\"grimme\", T=my_T)\nmy_truhlar = association(my_result, my_dimer_result, vib=\"truhlar\", T=my_T)\n\nprint(\"six lowest modes of the dimer / cm⁻¹:\", np.round(my_dimer_result.frequencies[:6]))\nprint(f\"T = {my_T:.0f} K\")\nprint(f\"harmonic: ΔG = {my_harmonic.dG:.1f} kJ/mol\")\nprint(f\"grimme:   ΔG = {my_grimme.dG:.1f} kJ/mol\")\nprint(f\"truhlar:  ΔG = {my_truhlar.dG:.1f} kJ/mol\")\nviz.view(my_dimer_result)"
+ },
+ "3.7": {
+  "title": "Reproduce the program's value",
+  "hints": [
+   "tl.thermochemistry accepts p= (in Pa), vib= and cutoff= (ν₀ in cm⁻¹). Take the values from the dictionary.",
+   "The pressure is 101325.0 Pa, the model vib=\"grimme\" with cutoff=50.0. The second line differs only in the cutoff."
+  ],
+  "solution": "xtb_G_thermal = toluene_program[\"G - E / Eh\"] * HARTREE_KJ_PER_MOL  # kJ/mol\ntoluene_harmonic = tl.thermochemistry(toluene_result)  # harmonic, 1 bar\n\ntoluene_xtb_model = tl.thermochemistry(toluene_result, p=101325.0, vib=\"grimme\", cutoff=50.0)\ntoluene_cutoff100 = tl.thermochemistry(toluene_result, p=101325.0, vib=\"grimme\", cutoff=100.0)\n\nprint(f\"harmonic, 1 bar:          G - Nε_el = {toluene_harmonic.G_thermal:.2f} kJ/mol\")\nprint(f\"Grimme, 50 cm⁻¹, 1 atm:   G - Nε_el = {toluene_xtb_model.G_thermal:.2f} kJ/mol\")\nprint(f\"Grimme, 100 cm⁻¹, 1 atm:  G - Nε_el = {toluene_cutoff100.G_thermal:.2f} kJ/mol\")\nprint(f\"xtb:                      G - Nε_el = {xtb_G_thermal:.2f} kJ/mol\")"
+ },
+ "4.1": {
+  "title": "Three models for one barrier",
+  "hints": [
+   "The entropy per molecule is .S of the contribution; times N_A gives J/(mol K), as in the line for S_oscillator.",
+   "The free rotor needs no barrier: thermo.free_rotor takes inertia, T and sigma=fold. Its entropy follows the pattern of S_hindered."
+  ],
+  "solution": "def three_models(barrier, inertia, fold, T=T):\n    \"\"\"Entropies in J/(mol K) of one torsion as oscillator, hindered rotor and free rotor; barrier in kJ/mol.\"\"\"\n    barrier_J = barrier * 1000 / N_A  # J per molecule\n    nu = thermo.torsion_wavenumber(barrier_J, inertia, fold)  # cm⁻¹\n    S_oscillator = thermo.oscillator_entropy(nu, T) * N_A\n    hindered = thermo.hindered_rotor(barrier_J, inertia, T, fold=fold)\n    S_hindered = hindered.S * N_A\n    free = thermo.free_rotor(inertia, T, sigma=fold)\n    S_free = free.S * N_A\n    return {\"harmonic oscillator\": S_oscillator, \"hindered rotor\": S_hindered, \"free rotor\": S_free}\n\n\nethane_models = three_models(V0_ethane, ethane_I_r, 3)\nprint(f\"harmonic oscillator: S = {ethane_models['harmonic oscillator']:.2f} J/(mol K)\")\nprint(f\"hindered rotor:      S = {ethane_models['hindered rotor']:.2f} J/(mol K)\")\nprint(f\"free rotor:          S = {ethane_models['free rotor']:.2f} J/(mol K)\")"
+ },
+ "4.2": {
+  "title": "Analysis of a methyl rotor",
+  "hints": [
+   "methyl_rotor follows ethane_rotor, rotor_thermo follows ethane_hindered, and dG_rotor follows dG_ethane_rotor. Write each with the names of the right column of the table.",
+   "thermo.hindered_rotor takes barrier_J, inertia, T and fold=fold. In replace=, the dictionary pairs mode_index with methyl_rotor. dG_rotor is G of rotor_thermo minus G of harmonic_thermo."
+  ],
+  "solution": "def analyse(smiles, name, i, j, dihedral, fold):\n    \"\"\"Scan the methyl torsion about the bond i-j and compare the models. Returns a dictionary.\"\"\"\n    molecule = tl.Molecule.from_smiles(smiles, name=name)\n    result = tl.optfreq(molecule)\n    mode_index, overlap = rotor.torsion_mode(result, i, j)\n    nu = result.frequencies[mode_index]  # cm⁻¹\n    inertia = rotor.reduced_inertia(result.molecule, i, j)  # kg m²\n    scan_angles, scan_energies, scan_structures = tl.scan(result, dihedral, steps=13, span=360 / fold)\n    barrier = np.max(scan_energies)  # kJ/mol\n    barrier_J = barrier * 1000 / N_A  # J per molecule\n\n    S_harmonic = thermo.oscillator_entropy(nu, T) * N_A\n    S_grimme = thermo.grimme_entropy(nu, T) * N_A\n    free = thermo.free_rotor(inertia, T, sigma=fold)\n    S_free = free.S * N_A\n    harmonic_thermo = tl.thermochemistry(result)\n\n    methyl_rotor = thermo.hindered_rotor(barrier_J, inertia, T, fold=fold)\n    rotor_thermo = tl.thermochemistry(result, replace={mode_index: methyl_rotor})\n    dG_rotor = rotor_thermo.G - harmonic_thermo.G\n    S_hindered = methyl_rotor.S * N_A\n    print(f\"{name}: S hindered = {S_hindered:.2f} J/(mol K), ΔG = {dG_rotor:.2f} kJ/mol\")\n\n    return {\n        \"ν / cm⁻¹\": nu,\n        \"overlap\": overlap,\n        \"Θ_r / K\": thermo.rotor_temperature(inertia),\n        \"V0 / kJ/mol\": barrier,\n        \"S harmonic\": S_harmonic,\n        \"S grimme\": S_grimme,\n        \"S hindered\": S_hindered,\n        \"S free\": S_free,\n        \"ΔG / kJ/mol\": dG_rotor,\n    }\n\n\nethane_row = analyse(\"CC\", \"ethane\", 0, 1, (2, 0, 1, 5), 3)\nmethanol_row = analyse(\"CO\", \"methanol\", 1, 0, (5, 1, 0, 2), 3)\ntoluene_row = analyse(\"Cc1ccccc1\", \"toluene\", 1, 0, (2, 1, 0, 7), 6)\n\nmethyl_table = pd.DataFrame([ethane_row, methanol_row, toluene_row], index=[\"ethane\", \"methanol\", \"toluene\"])\nmethyl_table.round(2)"
+ },
+ "4.3": {
+  "title": "The methyl groups of 2-butene (optional)",
+  "hints": [
+   "The (E) isomer has the SMILES \"C/C=C/C\"; the atom numbers are the same as for (Z).",
+   "Copy the line for z_row and change the SMILES string and the name."
+  ],
+  "solution": "z_row = analyse(r\"C/C=C\\C\", \"(Z)-2-butene\", 1, 0, (4, 0, 1, 2), 3)\ne_row = analyse(\"C/C=C/C\", \"(E)-2-butene\", 1, 0, (4, 0, 1, 2), 3)\n\nbutene_table = pd.DataFrame([z_row, e_row], index=[\"(Z)-2-butene\", \"(E)-2-butene\"])\nprint(f\"(E): V0 = {e_row['V0 / kJ/mol']:.2f} kJ/mol\")\nbutene_table.round(2)"
+ },
+ "5.1": {
+  "title": "Butane by hand",
+  "hints": [
+   "The factor of gauche follows the line for anti, with dG_gauche in place of 0.0. The populations are the factors divided by their sum.",
+   "S_conf is -R times the sum of p ln p: np.log(p_butane) acts on every element, and np.sum adds the products. G - G_min is -RT times the logarithm of the sum of the factors."
+  ],
+  "solution": "dG_gauche = butane_ensemble.relative[1]  # kJ/mol\nRT = R * T / 1000  # N k_B T for one mole, in kJ/mol\n\nfactor_anti = np.exp(-0.0 / RT)  # G_c - G_min = 0 for anti\nfactor_gauche = np.exp(-dG_gauche / RT)\nboltzmann = np.array([factor_anti, factor_gauche, factor_gauche])  # anti, gauche(+), gauche(−)\np_butane = boltzmann / np.sum(boltzmann)\nS_conf_butane = -R * np.sum(p_butane * np.log(p_butane))\ndG_ensemble_butane = -RT * np.log(np.sum(boltzmann))\n\nprint(f\"p(anti) = {p_butane[0]:.3f}\")\nprint(f\"p(gauche, both) = {p_butane[1] + p_butane[2]:.3f}\")\nprint(f\"S_conf = {S_conf_butane:.2f} J/(mol K)\")\nprint(f\"G - G_min = {dG_ensemble_butane:.2f} kJ/mol\")\nprint(f\"ThermoLab: S_conf = {butane_ensemble.S_conf:.2f} J/(mol K)\")\nprint(f\"ThermoLab: G - G_min = {butane_ensemble.G - butane_ensemble.G_min:.2f} kJ/mol\")"
+ },
+ "5.2": {
+  "title": "The difluoroethane ensemble with DFT",
+  "hints": [
+   "The thermochemistry of gauche follows the line for anti. The two lists for tl.Ensemble are given; they keep anti first.",
+   "Anti has no distinct mirror image, gauche has one: the degeneracies are [1, 2]. Insert dft_members and dft_free_energies into the pattern of tl.Ensemble from the text."
+  ],
+  "solution": "anti_dft = tl.reference.load(\"anti-1,2-difluoroethane\")\ngauche_dft = tl.reference.load(\"gauche-1,2-difluoroethane\")\n\nanti_dft_thermo = tl.thermochemistry(anti_dft, vib=\"grimme\")\ngauche_dft_thermo = tl.thermochemistry(gauche_dft, vib=\"grimme\")\ndft_members = [anti_dft_thermo, gauche_dft_thermo]\ndft_free_energies = [anti_dft_thermo.G, gauche_dft_thermo.G]  # kJ/mol\ndfe_dft = tl.Ensemble(dft_members, dft_free_energies, T, degeneracies=[1, 2])\n\nprint(dfe_dft)\ndfe_dft.table()"
+ },
+ "5.3": {
+  "title": "Longer chains",
+  "hints": [
+   "The bound is the number of torsions times R ln 3: pentane has 2, hexane 3.",
+   "G - G_min follows the line for butane, with pentane_ensemble and hexane_ensemble."
+  ],
+  "solution": "S_bound_butane = 1 * R * np.log(3)  # one torsion\ndG_ensemble_butane = butane_ensemble.G - butane_ensemble.G_min\nS_bound_pentane = 2 * R * np.log(3)\nS_bound_hexane = 3 * R * np.log(3)\ndG_ensemble_pentane = pentane_ensemble.G - pentane_ensemble.G_min\ndG_ensemble_hexane = hexane_ensemble.G - hexane_ensemble.G_min\n\nprint(\"         conformers  largest p  S_conf / J/(mol K)  bound / J/(mol K)  G − G_min / kJ/mol\")\nprint(f\"butane   {len(butane_ensemble):10d}  {butane_ensemble.populations.max():9.2f}  {butane_ensemble.S_conf:18.2f}  {S_bound_butane:17.2f}  {dG_ensemble_butane:18.2f}\")\nprint(f\"pentane  {len(pentane_ensemble):10d}  {pentane_ensemble.populations.max():9.2f}  {pentane_ensemble.S_conf:18.2f}  {S_bound_pentane:17.2f}  {dG_ensemble_pentane:18.2f}\")\nprint(f\"hexane   {len(hexane_ensemble):10d}  {hexane_ensemble.populations.max():9.2f}  {hexane_ensemble.S_conf:18.2f}  {S_bound_hexane:17.2f}  {dG_ensemble_hexane:18.2f}\")"
+ },
+ "5.4": {
+  "title": "A molecule of your choice (optional)",
+  "hints": [
+   "The same two steps as for pentane: tl.conformers, then tl.refine; here in two lines.",
+   "G − G_min follows dG_ensemble_hexane in the previous exercise, with my_ensemble."
+  ],
+  "solution": "my_smiles = \"OCCO\"\nmy_name = \"1,2-ethanediol\"\n\nmy_molecule = tl.Molecule.from_smiles(my_smiles, name=my_name)\nmy_search = tl.conformers(my_molecule)\nmy_ensemble = tl.refine(my_search)\nmy_dG_ensemble = my_ensemble.G - my_ensemble.G_min\n\nprint(f\"S_conf = {my_ensemble.S_conf:.2f} J/(mol K)\")\nprint(f\"G − G_min = {my_dG_ensemble:.2f} kJ/mol\")\nviz.view(my_ensemble.lowest)\nmy_ensemble.table()"
+ },
+ "6.1": {
+  "title": "Solvation free energy",
+  "hints": [
+   "The gas-phase optimisation follows the line for in_water, without the solvent.",
+   "Subtract in_gas.energy from in_water.energy and multiply the difference by HARTREE_KJ_PER_MOL; the subtraction needs parentheses."
+  ],
+  "solution": "def solvation(smiles, name):\n    \"\"\"ΔG_solv in kJ/mol: energy in the continuum minus energy in the gas phase.\"\"\"\n    molecule = tl.Molecule.from_smiles(smiles, name=name)\n    in_water = tl.optimize(molecule, solvent=\"water\")\n    in_gas = tl.optimize(molecule)\n    dG_solv = (in_water.energy - in_gas.energy) * HARTREE_KJ_PER_MOL\n    return dG_solv\n\n\ndG_solv_water = solvation(\"O\", \"water\")\nprint(f\"water: ΔG_solv = {dG_solv_water:.1f} kJ/mol, measured −26.4 kJ/mol\")"
+ },
+ "6.2": {
+  "title": "The Born model",
+  "hints": [
+   "Leave out N (the function computes one ion) and translate the rest symbol by symbol: e is e, ε₀ is epsilon_0, π is np.pi, a is a, and the square is **2.",
+   "Two pairs of parentheses are needed: one around the denominator 8 π ε₀ a, one around 1 - 1/eps_r. Do not forget the minus sign in front."
+  ],
+  "solution": "def born(radius, eps_r):\n    \"\"\"Born solvation free energy in kJ/mol of a singly charged ion; radius in Å.\"\"\"\n    a = radius * ANGSTROM  # m\n    dG_per_ion = -(e**2) / (8 * np.pi * epsilon_0 * a) * (1 - 1 / eps_r)\n    return dG_per_ion * N_A / 1000\n\n\nprint(f\"a = 1.5 Å, ε_r = 78.4: ΔG_Born = {born(1.5, 78.4):.0f} kJ/mol\")\nprint(f\"a = 1.6 Å, ε_r = 78.4: ΔG_Born = {born(1.6, 78.4):.0f} kJ/mol\")\nprint(f\"a = 1.5 Å, ε_r = 10:   ΔG_Born = {born(1.5, 10):.0f} kJ/mol\")"
+ },
+ "6.3": {
+  "title": "Autoprotolysis in the continuum",
+  "hints": [
+   "in_solution takes the same two pieces as tl.Reaction for the gas phase: the equation and a dictionary of species, here soln_species.",
+   "pK_w is autoprotolysis_soln.pK minus 2 log10 55.3; the decadic logarithm is np.log10."
+  ],
+  "solution": "autoprotolysis_soln = in_solution(\"2 H2O -> H3O+ + OH-\", soln_species)\npK_w = autoprotolysis_soln.pK - 2 * np.log10(55.3)\n\nprint(f\"ΔG(gas) = {autoprotolysis_gas.dG:.1f} kJ/mol\")\nprint(f\"ΔG(solution) = {autoprotolysis_soln.dG:.1f} kJ/mol, measured 99.8 kJ/mol\")\nprint(f\"pK_w = {pK_w:.1f}, measured 14.0\")"
+ },
+ "6.4": {
+  "title": "The thermodynamic cycle",
+  "hints": [
+   "The lines for H3O+ and OH- follow the line for H2O, with the other names in the square brackets.",
+   "Products count with +1, reactants with their coefficient taken negative: the two ion errors minus twice the error of water."
+  ],
+  "solution": "dG_solv_H2O = soln_species[\"H2O\"].G - gas_species[\"H2O\"].G\ndG_solv_H3O = soln_species[\"H3O+\"].G - gas_species[\"H3O+\"].G\ndG_solv_OH = soln_species[\"OH-\"].G - gas_species[\"OH-\"].G\nerror_H2O = dG_solv_H2O - (-26.4)\nerror_H3O = dG_solv_H3O - (-461.5)\nerror_OH = dG_solv_OH - (-438.1)\nerror_reaction = error_H3O + error_OH - 2 * error_H2O\n\nprint(f\"H2O:   ΔG_solv = {dG_solv_H2O:7.1f} kJ/mol, error {error_H2O:6.1f} kJ/mol\")\nprint(f\"H3O+:  ΔG_solv = {dG_solv_H3O:7.1f} kJ/mol, error {error_H3O:6.1f} kJ/mol\")\nprint(f\"OH-:   ΔG_solv = {dG_solv_OH:7.1f} kJ/mol, error {error_OH:6.1f} kJ/mol\")\nprint(f\"error of the reaction: {error_reaction:.1f} kJ/mol\")\nprint(f\"ΔG(solution) − measured: {autoprotolysis_soln.dG - 99.8:.1f} kJ/mol\")"
+ },
+ "6.5": {
+  "title": "pKa relative to a reference acid",
+  "hints": [
+   "The reaction follows the line for direct_reaction, with the equation of the exchange from the text and relative_species.",
+   "The pKa is 3.75 plus ΔG divided by N k_B T ln 10; the denominator is tl.decade(), as in pKa_direct."
+  ],
+  "solution": "formic_soln = tl.thermochemistry(tl.reference.load(\"formic acid\", LEVEL, solvent=\"water\"), vib=\"grimme\")\nformate_soln = tl.thermochemistry(tl.reference.load(\"formate\", LEVEL, solvent=\"water\"), vib=\"grimme\")\nrelative_species = {\"HA\": acetic_soln, \"A-\": acetate_soln, \"HRef\": formic_soln, \"Ref-\": formate_soln}\n\nexchange_reaction = in_solution(\"HA + Ref- -> A- + HRef\", relative_species)\npKa_relative = 3.75 + exchange_reaction.dG / tl.decade()\n\nprint(f\"relative to formic acid: ΔG = {exchange_reaction.dG:.1f} kJ/mol, pKa = {pKa_relative:.2f}, measured 4.76\")"
+ },
+ "6.6": {
+  "title": "The fast method (optional)",
+  "hints": [
+   "The three lines for chloroacetic acid follow the three lines for acetic acid: only HA and A- change.",
+   "In the dictionary, HA is chloroacetic_xtb and A- is chloroacetate_xtb; the reference stays formic acid and formate."
+  ],
+  "solution": "def xtb_in_water(smiles, name):\n    \"\"\"GFN2-xTB/ALPB thermochemistry in water, with quasi-RRHO vibrations.\"\"\"\n    molecule = tl.Molecule.from_smiles(smiles, name=name)\n    result = tl.optfreq(molecule, solvent=\"water\")\n    minimum = tl.to_minimum(result, solvent=\"water\")\n    return tl.thermochemistry(minimum, vib=\"grimme\")\n\n\nformic_xtb = xtb_in_water(\"OC=O\", \"formic acid\")\nformate_xtb = xtb_in_water(\"[O-]C=O\", \"formate\")\nacetic_xtb = xtb_in_water(\"CC(=O)O\", \"acetic acid\")\nacetate_xtb = xtb_in_water(\"CC(=O)[O-]\", \"acetate\")\nchloroacetic_xtb = xtb_in_water(\"OC(=O)CCl\", \"chloroacetic acid\")\nchloroacetate_xtb = xtb_in_water(\"[O-]C(=O)CCl\", \"chloroacetate\")\n\nacetic_species_xtb = {\"HA\": acetic_xtb, \"A-\": acetate_xtb, \"HRef\": formic_xtb, \"Ref-\": formate_xtb}\nacetic_exchange_xtb = in_solution(\"HA + Ref- -> A- + HRef\", acetic_species_xtb)\npKa_acetic_xtb = 3.75 + acetic_exchange_xtb.dG / tl.decade()\n\nchloroacetic_species_xtb = {\"HA\": chloroacetic_xtb, \"A-\": chloroacetate_xtb, \"HRef\": formic_xtb, \"Ref-\": formate_xtb}\nchloroacetic_exchange_xtb = in_solution(\"HA + Ref- -> A- + HRef\", chloroacetic_species_xtb)\npKa_chloroacetic_xtb = 3.75 + chloroacetic_exchange_xtb.dG / tl.decade()\n\nprint(f\"acetic acid:       pKa = {pKa_acetic_xtb:5.2f}, measured 4.76\")\nprint(f\"chloroacetic acid: pKa = {pKa_chloroacetic_xtb:5.2f}, measured 2.87\")"
+ },
+ "7.1": {
+  "title": "The reaction with explicit water molecules",
+  "hints": [
+   "The reactants are 2 + 2n water molecules, each with the free energy G_water.",
+   "ΔG is products minus reactants, minus 2n times liquid (the formula above the exercise)."
+  ],
+  "solution": "def autoprotolysis(cation, anion, water, n, cpcmx):\n    \"\"\"ΔG in kJ/mol of (2 + 2n) H2O -> H3O+(H2O)n + OH-(H2O)n; the 2n cluster waters come from the liquid.\"\"\"\n    G_products = G_solution(cation, cpcmx) + G_solution(anion, cpcmx)\n    G_water = G_solution(water, cpcmx)  # one water molecule\n    G_reactants = (2 + 2 * n) * G_water\n    dG = G_products - G_reactants - 2 * n * liquid\n    return dG\n\n\nh3o_bare = tl.microsolvate(h3o, 0, solvent=\"water\")\noh_bare = tl.microsolvate(oh, 0, solvent=\"water\")\ndG_0_alpb = autoprotolysis(h3o_bare, oh_bare, water_xtb, 0, cpcmx=False)\ndG_3_alpb = autoprotolysis(h3o_cluster, oh_cluster, water_xtb, 3, cpcmx=False)\nprint(f\"bare ions, ALPB: ΔG = {dG_0_alpb:.1f} kJ/mol\")\nprint(f\"three water molecules per ion, ALPB: ΔG = {dG_3_alpb:.1f} kJ/mol\")\nprint(\"measured: 99.8 kJ/mol\")"
+ },
+ "8.1": {
+  "title": "A check for every result",
+  "hints": [
+   "n_soft counts like n_imaginary, with the two conditions \"above 0\" and \"below 100\" joined by & as in the text.",
+   "For the bonds, call bond_changes as in the glycine cell: the starting structure first, then the molecule of the result, result.molecule."
+  ],
+  "solution": "def check(label, result, start):\n    \"\"\"Print a short diagnosis of a calculation result and the structure it started from.\"\"\"\n    nu = result.frequencies\n    n_imaginary = np.sum(nu < 0)\n    n_soft = np.sum((nu > 0) & (nu < 100))\n    lost, gained = bond_changes(start, result.molecule)\n\n    print(f\"{label}: point group {result.molecule.point_group()}, σ = {result.molecule.symmetry_number}\")\n    print(f\"  imaginary modes: {n_imaginary:d}\")\n    print(f\"  modes below 100 cm⁻¹: {n_soft:d}\")\n    print(f\"  bonds lost: {lost}, gained: {gained}\")\n\n\ncheck(\"glycine, gas phase\", glycine_gas, glycine_start)\ncheck(\"glycine, water\", glycine_water, glycine_start)\ncheck(\"acetic acid dimer, first structure\", acid_dimer, acid_docked.molecule)\ncheck(\"acetic acid dimer, after tl.to_minimum\", acid_dimer_minimum, acid_docked.molecule)"
+ },
+ "8.2": {
+  "title": "How many docking runs?",
+  "hints": [
+   "The two lines follow the line for benzene_e1; only the seed changes.",
+   "Compare with the loop for formic acid: the second line uses seed=2, the third seed=3."
+  ],
+  "solution": "benzene = tl.Molecule.from_smiles(\"c1ccccc1\", name=\"benzene\")\nbenzene_result = tl.optfreq(benzene)\n\nfor number in (1, 2, 4, 8, 32):\n    benzene_e1 = binding_energy(benzene_result, number, seed=1)\n    benzene_e2 = binding_energy(benzene_result, number, seed=2)\n    benzene_e3 = binding_energy(benzene_result, number, seed=3)\n    print(f\"placements: {number:2d}, seeds 1, 2, 3: {benzene_e1:6.1f} {benzene_e2:6.1f} {benzene_e3:6.1f} kJ/mol\")"
+ },
+ "8.3": {
+  "title": "Models for a flat torsion",
+  "hints": [
+   "Each line follows its pattern in the list above the cell. The values of this torsion are nu_torsion, barrier_J (in J per molecule), torsion_inertia and T.",
+   "thermo.grimme_entropy takes nu_torsion and T as in the first line. The two rotors return a contribution: write .S after the closing parenthesis, then * N_A; the last value is fold=1 or sigma=1."
+  ],
+  "solution": "S_harmonic = thermo.oscillator_entropy(nu_torsion, T) * N_A\nS_grimme = thermo.grimme_entropy(nu_torsion, T) * N_A\nS_hindered = thermo.hindered_rotor(barrier_J, torsion_inertia, T, fold=1).S * N_A\nS_free = thermo.free_rotor(torsion_inertia, T, sigma=1).S * N_A\n\nprint(f\"harmonic oscillator:      S = {S_harmonic:.1f} J/(mol K)\")\nprint(f\"Grimme's interpolation:   S = {S_grimme:.1f} J/(mol K)\")\nprint(f\"hindered rotor:           S = {S_hindered:.1f} J/(mol K)\")\nprint(f\"free rotor:               S = {S_free:.1f} J/(mol K)\")\nprint(f\"harmonic well + S_conf:   S = {S_harmonic + S_conf_chloro:.1f} J/(mol K)\")"
+ }
+}

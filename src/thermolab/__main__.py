@@ -14,7 +14,7 @@ def main() -> int:
     from thermolab.engines.base import EngineError, available_cores, find_program
 
     print(
-        f"thermolab {tl.__version__}, Python {platform.python_version()}, {platform.system()} {platform.machine()}"
+        f"ThermoLab {tl.__version__}, Python {platform.python_version()}, {platform.system()} {platform.machine()}"
     )
     print(
         f"cores: {available_cores()}, threads per calculation: {os.environ.get('OMP_NUM_THREADS', '2')}"

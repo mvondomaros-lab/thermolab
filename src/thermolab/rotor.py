@@ -4,13 +4,28 @@ from __future__ import annotations
 
 import numpy as np
 
+from ._options import InvalidInput
 from .constants import AMU, ANGSTROM
 from .molecule import Molecule
 
 
+def _structure(value, label: str) -> Molecule:
+    """The molecule of a calculation result, or the molecule itself."""
+    molecule = getattr(value, "molecule", value)
+    if not isinstance(molecule, Molecule):
+        got = "..." if value is ... else f"a value of type {type(value).__name__}"
+        raise InvalidInput(f"{label} needs a tl.Molecule or a calculation result, got {got}.")
+    return molecule
+
+
 def bonds(molecule: Molecule, tolerance: float = 1.25) -> list[tuple[int, int]]:
-    """Bonded atom pairs from distances: r < tolerance * (sum of covalent radii)."""
+    """Bonded atom pairs from distances: r < tolerance * (sum of covalent radii).
+
+    ``molecule`` is a tl.Molecule or a calculation result (its ``.molecule`` is used).
+    """
     from rdkit import Chem
+
+    molecule = _structure(molecule, "rotor.bonds")
 
     table = Chem.GetPeriodicTable()
     radii = np.array([table.GetRcovalent(int(z)) for z in molecule.numbers])
