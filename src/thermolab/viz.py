@@ -6,6 +6,7 @@ import importlib
 
 import numpy as np
 
+from ._options import InvalidInput
 from .constants import K_B, N_A, R
 from .thermo import hindered
 
@@ -59,22 +60,49 @@ def hydrogen_bonds(source, longest: float = 2.4) -> list[tuple[int, int]]:
     return found
 
 
+def _facing(molecule) -> np.ndarray:
+    """Rotation (3x3) that turns the broad side of a molecule towards the viewer.
+
+    The longest extension becomes horizontal (x), the shortest the line of sight (z).
+    Coordinates and displacements are rotated with ``vectors @ rotation``.
+    """
+    coords = np.asarray(molecule.coords, dtype=float)
+    centred = coords - coords.mean(axis=0)
+    axes = np.linalg.eigh(centred.T @ centred)[1][:, ::-1]
+    if np.linalg.det(axes) < 0:  # keep the handedness
+        axes[:, 2] *= -1
+    return axes
+
+
 def view(
     source, mode: int | None = None, amplitude: float = 0.6, width: int = 420, height: int = 320
 ):
     """Interactive 3D view of a molecule or calculation result.
 
+    A dictionary ``{name: molecule or result}`` gives a menu of structures.
+
     With ``mode`` (0-based index into the result's frequencies) the normal mode
     is animated. Without it, hydrogen bonds are drawn as dashed lines.
     """
+    if isinstance(source, dict):
+        names = [str(name) for name in source]
+        structures = dict(zip(names, source.values()))
+
+        @sliders(structure=names)
+        def show(structure=names[0]):
+            view(structures[structure], mode, amplitude, width, height)
+
+        return
     import py3Dmol
 
     molecule = _molecule(source)
+    facing = _facing(molecule)
+    molecule = molecule.with_coords(np.asarray(molecule.coords) @ facing)
     viewer = py3Dmol.view(width=width, height=height)
     if mode is None:
         viewer.addModel(molecule.to_xyz(), "xyz")
     else:
-        displacements = np.asarray(source.modes[mode])
+        displacements = np.asarray(source.modes[mode]) @ facing
         displacements = displacements / np.abs(displacements).max()
         lines = [str(molecule.natoms), f"mode {mode}"]
         for s, xyz, d in zip(molecule.symbols, molecule.coords, displacements):
@@ -97,12 +125,36 @@ def view(
     viewer.show()
 
 
+def modes(source, number: int = 6, first: int = 0):
+    """Slider through the normal modes of a result, softest first, each animated.
+
+    ``number`` modes are offered, starting with mode ``first`` (counted from 0).
+    """
+    frequencies = getattr(source, "frequencies", None)
+    if frequencies is None or getattr(source, "modes", None) is None:
+        raise InvalidInput(
+            "viz.modes needs a result with frequencies, for example from tl.optfreq; "
+            f"it got {type(source).__name__}."
+        )
+    available = list(range(first, min(first + number, len(frequencies))))
+
+    @sliders(mode=available)
+    def show(mode=available[0]):
+        nu = frequencies[mode]
+        note = f"{abs(nu):.0f}i cm⁻¹ (imaginary)" if nu < 0 else f"{nu:.0f} cm⁻¹"
+        print(f"mode {mode}: {note}")
+        view(source, mode=mode)
+
+
 def view_frames(structures, width: int = 420, height: int = 320, interval: int = 120):
     """Play a list of structures (a scan, a set of conformers) as a movie."""
     import py3Dmol
 
     viewer = py3Dmol.view(width=width, height=height)
-    viewer.addModelsAsFrames("".join(_molecule(s).to_xyz() for s in structures), "xyz")
+    molecules = [_molecule(s) for s in structures]
+    facing = _facing(molecules[0])
+    turned = [m.with_coords(np.asarray(m.coords) @ facing) for m in molecules]
+    viewer.addModelsAsFrames("".join(m.to_xyz() for m in turned), "xyz")
     viewer.setStyle({"stick": {"radius": 0.13}, "sphere": {"scale": 0.25}})
     viewer.zoomTo()
     viewer.animate({"loop": "forward", "interval": interval})

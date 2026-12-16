@@ -131,15 +131,15 @@
    "Guest and complex follow the line for the host, with `guest_result` and `complex_result`.",
    "The names that the last line of the function expects are `guest_thermo` and `complex_thermo`."
   ],
-  "solution": "def host_guest(vib):\n    \"\"\"Reaction host + guest -> complex with the vibrational model vib.\"\"\"\n    host_thermo = tl.thermochemistry(host_result, vib=vib)\n    guest_thermo = tl.thermochemistry(guest_result, vib=vib)\n    complex_thermo = tl.thermochemistry(complex_result, vib=vib)\n    return tl.Reaction(\"H + G -> C\", {\"H\": host_thermo, \"G\": guest_thermo, \"C\": complex_thermo})\n\n\nhg_harmonic = host_guest(\"harmonic\")\nprint(f\"ΔG = {hg_harmonic.dG:.1f} kJ/mol, measured -21 kJ/mol\")"
+  "solution": "def host_guest(vib):\n    \"\"\"Reaction host + guest -> complex with the vibrational model vib.\"\"\"\n    host_thermo = tl.thermochemistry(host_result, vib=vib)\n    guest_thermo = tl.thermochemistry(guest_result, vib=vib)\n    complex_thermo = tl.thermochemistry(complex_result, vib=vib)\n    return tl.Reaction(\"H + G -> C\", {\"H\": host_thermo, \"G\": guest_thermo, \"C\": complex_thermo})\n\n\nhg_harmonic = host_guest(\"harmonic\")\nprint(f\"ΔG = {hg_harmonic.dG:.1f} kJ/mol, measured -13 kJ/mol\")"
  },
  "3.2": {
-  "title": "The suspects",
+  "title": "Too good to be true?",
   "hints": [
    "The binding energy is `hg_harmonic.dE`.",
    "The thermal contribution is everything except the binding energy: `hg_harmonic.dG` minus `hg_harmonic.dE`."
   ],
-  "solution": "binding = hg_harmonic.dE\nthermal = hg_harmonic.dG - hg_harmonic.dE\n\nprint(f\"binding energy:       {binding:6.1f} kJ/mol, lecture -81\")\nprint(f\"thermal contribution: {thermal:6.1f} kJ/mol, lecture +59\")\nprint(\"modes of the complex below 100 cm⁻¹:\", np.sum(complex_result.frequencies < 100))\nviz.contributions(hg_harmonic);"
+  "solution": "binding = hg_harmonic.dE\nthermal = hg_harmonic.dG - hg_harmonic.dE\n\nprint(f\"binding energy:       {binding:6.1f} kJ/mol\")\nprint(f\"thermal contribution: {thermal:6.1f} kJ/mol\")\nprint(\"modes of the complex below 100 cm⁻¹:\", np.sum(complex_result.frequencies < 100))\nviz.contributions(hg_harmonic);"
  },
  "3.3": {
   "title": "Is the complex stable at 1 bar?",
@@ -158,12 +158,12 @@
   "solution": "hg_grimme = host_guest(\"grimme\")\nhg_truhlar = host_guest(\"truhlar\")\n\nfor name, reaction in [(\"harmonic\", hg_harmonic), (\"grimme\", hg_grimme), (\"truhlar\", hg_truhlar)]:\n    print(f\"{name:9s} thermal contribution {reaction.dG - reaction.dE:5.1f} kJ/mol, ΔG = {reaction.dG:5.1f} kJ/mol\")"
  },
  "3.5": {
-  "title": "Reproduce the program's value (optional)",
+  "title": "A better energy",
   "hints": [
-   "The program names the pressure, 101325 Pa, and Grimme's model with 50 1/cm.",
-   "The options are `p=101325.0`, `vib=\"grimme\"` and `cutoff=50.0`."
+   "Each line takes the GFN2-xTB result of the molecule and, with `energy=`, the DFT energy, for example `guest_dft.energy`.",
+   "The names that the last line of the function expects are `guest_thermo` and `complex_thermo`."
   ],
-  "solution": "xtb_G_thermal = stack_result.extra[\"program_thermo\"][\"G - E / Eh\"] * HARTREE_KJ_PER_MOL  # kJ/mol\nstack_thermo = tl.thermochemistry(stack_result)  # harmonic, 1 bar\n\nstack_xtb_model = tl.thermochemistry(stack_result, p=101325.0, vib=\"grimme\", cutoff=50.0)\n\nprint(f\"harmonic, 1 bar:        G - Nε_el = {stack_thermo.G_thermal:.2f} kJ/mol\")\nprint(f\"Grimme, 50 cm⁻¹, 1 atm: G - Nε_el = {stack_xtb_model.G_thermal:.2f} kJ/mol\")\nprint(f\"xtb:                    G - Nε_el = {xtb_G_thermal:.2f} kJ/mol\")"
+  "solution": "def host_guest_dft(vib, water):\n    \"\"\"Like host_guest, with DFT energies; water is \"smd\" or \"cosmo-rs\".\"\"\"\n    host_dft = tl.reference.load(\"CBPQT\", level=\"r2scan-3c/\" + water, solvent=\"water\")\n    guest_dft = tl.reference.load(\"bromobenzene\", level=\"r2scan-3c/\" + water, solvent=\"water\")\n    complex_dft = tl.reference.load(\"bromobenzene@CBPQT\", level=\"r2scan-3c/\" + water, solvent=\"water\")\n\n    host_thermo = tl.thermochemistry(host_result, energy=host_dft.energy, vib=vib)\n    guest_thermo = tl.thermochemistry(guest_result, energy=guest_dft.energy, vib=vib)\n    complex_thermo = tl.thermochemistry(complex_result, energy=complex_dft.energy, vib=vib)\n    return tl.Reaction(\"H + G -> C\", {\"H\": host_thermo, \"G\": guest_thermo, \"C\": complex_thermo})\n\n\ndft_smd = host_guest_dft(\"grimme\", \"smd\")\ndft_cosmors = host_guest_dft(\"grimme\", \"cosmo-rs\")\nprint(f\"binding energy: {hg_grimme.dE:.0f} (GFN2-xTB), {dft_smd.dE:.0f} (DFT, SMD), {dft_cosmors.dE:.0f} kJ/mol (DFT, COSMO-RS)\")"
  },
  "4.1": {
   "title": "Suspects",
@@ -171,7 +171,7 @@
    "The option is written as in Part 1: `tl.thermochemistry(toluene_result, sigma=2)`; its entropy is `.S`.",
    "The lowest wavenumber is `toluene_result.frequencies[0]`; `thermo.oscillator_entropy(nu, T)` is per molecule: if the cell prints 0.0, the factor `N_A` is missing."
   ],
-  "solution": "S_sigma2 = tl.thermochemistry(toluene_result, sigma=2).S\nS_lowest = thermo.oscillator_entropy(toluene_result.frequencies[0], T) * N_A\n\nprint(f\"with σ = 2:        S = {S_sigma2:.1f} J/(mol K)\")\nprint(f\"lowest mode alone: S = {S_lowest:.1f} J/(mol K), at {toluene_result.frequencies[0]:.0f} cm⁻¹\")\nviz.view(toluene_result, mode=0)"
+  "solution": "S_sigma2 = tl.thermochemistry(toluene_result, sigma=2).S\nS_lowest = thermo.oscillator_entropy(toluene_result.frequencies[0], T) * N_A\n\nprint(f\"with σ = 2:        S = {S_sigma2:.1f} J/(mol K)\")\nprint(f\"lowest mode alone: S = {S_lowest:.1f} J/(mol K), at {toluene_result.frequencies[0]:.0f} cm⁻¹\")\nviz.modes(toluene_result)"
  },
  "4.2": {
   "title": "Three models for one barrier",

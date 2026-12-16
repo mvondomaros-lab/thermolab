@@ -145,3 +145,36 @@ def test_hydrogen_bonds_of_a_water_dimer():
     dimer = tl.Molecule(["O", "H", "H", "O", "H", "H"], coords)
     assert tl.viz.hydrogen_bonds(dimer) == [(1, 3)]
     assert tl.viz.hydrogen_bonds(tl.Molecule.from_smiles("O")) == []
+
+
+def test_pictures_show_the_broad_side_without_mirroring():
+    molecule = tl.Molecule.from_smiles("C[C@H](N)C(=O)O")
+    rotation = tl.viz._facing(molecule)
+    assert np.linalg.det(rotation) == pytest.approx(1)
+    spread = np.std(molecule.coords @ rotation, axis=0)
+    assert spread[0] >= spread[1] >= spread[2]
+
+
+def test_host_guest_binding_energies_of_part_3():
+    def binding(level):
+        host, guest, pair = (
+            tl.reference.load(name, level=level, solvent="water")
+            for name in ("CBPQT", "bromobenzene", "bromobenzene@CBPQT")
+        )
+        return (pair.energy - host.energy - guest.energy) * HARTREE_KJ_PER_MOL
+
+    assert binding("gfn2-xtb") == pytest.approx(-58.5, abs=0.1)
+    assert binding("r2scan-3c/smd") == pytest.approx(-79.3, abs=0.1)
+    assert binding("r2scan-3c/cosmo-rs") == pytest.approx(-73.0, abs=0.1)
+
+
+def test_only_dft_prefers_the_guest_inside_the_ring():
+    def cost_of_leaving(level):
+        outside, inside = (
+            tl.reference.load(name, level=level, solvent="water")
+            for name in ("bromobenzene outside CBPQT", "bromobenzene@CBPQT")
+        )
+        return (outside.energy - inside.energy) * HARTREE_KJ_PER_MOL
+
+    assert cost_of_leaving("gfn2-xtb") == pytest.approx(-0.3, abs=0.1)
+    assert cost_of_leaving("r2scan-3c/smd//gfn2-xtb") == pytest.approx(75.7, abs=0.1)

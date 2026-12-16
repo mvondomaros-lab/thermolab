@@ -362,3 +362,26 @@ def test_sliders_replace_the_picture_in_place(shell, capsys):
     slider.value = 2.0
     assert "x = 2.0" in text.value and bytes(picture.value) != first
     assert other.outputs == ()
+
+
+def test_menu_of_structures_and_slider_of_modes(shell, capsys):
+    shell.run_cell(
+        "import numpy as np, thermolab as tl\n"
+        "from types import SimpleNamespace\n"
+        "import ipywidgets, IPython.display\n"
+        "boxes = []\n"
+        "IPython.display.display = boxes.append\n"
+        "water = tl.Molecule.from_smiles('O')\n"
+        "tl.viz.view({'first': water, 'second': water})\n"
+        "result = SimpleNamespace(molecule=water, frequencies=np.array([-50.0, 1600.0]), modes=np.ones((2, 3, 3)))\n"
+        "tl.viz.modes(result)\n"
+    )
+    # showing a structure calls display as well; the two boxes are the widgets
+    menu, modes = [b for b in shell.user_ns["boxes"] if hasattr(b, "children")]
+    assert menu.children[0].options == ("first", "second")
+    slider, text = modes.children[:2]
+    assert "50i cm⁻¹ (imaginary)" in text.value
+    slider.value = 1
+    assert "mode 1: 1600 cm⁻¹" in text.value
+    with pytest.raises(Exception, match="needs a result with frequencies"):
+        shell.user_ns["tl"].viz.modes(shell.user_ns["water"])

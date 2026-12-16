@@ -40,7 +40,7 @@ def bond_changes(before, after):
 # | Test | Code |
 # |---|---|
 # | lowest wavenumber (negative: imaginary, a saddle point) | `result.frequencies[0]` |
-# | look at the structure, or at its lowest mode | `viz.view(result)` (dashed lines are hydrogen bonds), `viz.view(result, mode=0)` |
+# | look at the structure, or at its lowest mode | `viz.view(result)` (dashed lines are hydrogen bonds), `viz.modes(result)` |
 # | bonds lost and gained during the optimisation (atoms counted from 0, in the order of the SMILES, hydrogen atoms last) | `lost, gained = bond_changes(start, result.molecule)` |
 # | point group and symmetry number | `result.molecule.point_group()`, `result.molecule.symmetry_number` |
 # | another vibrational model | `tl.thermochemistry(result, vib="grimme")` |

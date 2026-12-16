@@ -420,7 +420,7 @@ ax.set_ylabel("CO converted at equilibrium / %");
 # double bond, in (E) on opposite sides. SMILES describes the sides with `/` and `\`. The `r` before
 # the quotes makes Python read the backslash as it is written.
 #
-# Which isomer is more stable, and by how much? Look at the structure of (Z).
+# Which isomer is more stable, and by how much? Compare the two structures in the menu.
 
 # %%
 z_butene = tl.Molecule.from_smiles(r"C/C=C\C", name="(Z)-2-butene")
@@ -429,7 +429,7 @@ z_result = tl.optfreq(z_butene)
 e_result = tl.optfreq(e_butene)
 z_thermo = tl.thermochemistry(z_result)
 e_thermo = tl.thermochemistry(e_result)
-viz.view(z_result)
+viz.view({"(Z)-2-butene": z_result, "(E)-2-butene": e_result})
 
 # %% [markdown]
 # ### Exercise: The equilibrium mixture
@@ -466,15 +466,14 @@ tl.estimate("percentage of (E)-2-butene", my_estimate, percentage_E, "%")
 # differences between similar molecules.
 
 # %% [markdown]
-# With the electronic energy under control, another problem appears. Look at the vibration of
-# (Z)-2-butene with the lowest wavenumber:
+# With the electronic energy under control, another problem appears. Look at the vibrations of
+# (Z)-2-butene, above all at the first one:
 
 # %%
-print(f"{z_result.frequencies[0]:.0f} cm⁻¹")
-viz.view(z_result, mode=0)
+viz.modes(z_result)
 
 # %% [markdown]
-# Is this a vibration at all? The methyl groups turn, and the harmonic oscillator is a
+# Is mode 0 a vibration at all? The methyl groups turn, and the harmonic oscillator is a
 # doubtful model for that. Modes with a low wavenumber, called *soft* modes, contribute much
 # entropy. Parts 3 and 4 are about them.
 

@@ -56,7 +56,7 @@ S_lowest = thermo.oscillator_entropy(toluene_result.frequencies[0], T) * N_A  # 
 
 print(f"with σ = 2:        S = {S_sigma2:.1f} J/(mol K)")
 print(f"lowest mode alone: S = {S_lowest:.1f} J/(mol K), at {toluene_result.frequencies[0]:.0f} cm⁻¹")
-viz.view(toluene_result, mode=0)
+viz.modes(toluene_result)
 
 # %% [markdown]
 # **Question.** Which suspect explains the error?

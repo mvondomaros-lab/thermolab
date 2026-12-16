@@ -100,7 +100,8 @@ print(f"minima found:   {n_minima}")
 butane = tl.Molecule.from_smiles("CCCC", name="butane")
 butane_result = tl.optfreq(butane)
 scan_angles, scan_energies, scan_structures = tl.scan(butane_result, (0, 1, 2, 3), steps=37)
-viz.torsion(scan_angles, scan_energies);
+viz.torsion(scan_angles, scan_energies)
+viz.view_frames(scan_structures)
 
 # %% [markdown]
 # Three minima: *anti* at 180° and two *gauche* minima near ±70°, which are mirror
@@ -222,6 +223,13 @@ print(f"T = {T_try:.0f} K: gauche {100 * butane_at_T.populations[1]:.1f} %")
 # Every C–C–C–C torsion has three wells. Hexane has three such torsions, so up to
 # $3^3 = 27$ minima; mirror images and symmetry leave the 10 that the search found.
 #
+# The menu shows them, from the lowest energy to the highest. Wherever the
+# chain leaves the zigzag plane, a torsion is roughly gauche.
+
+# %%
+viz.view({f"conformer {i + 1}": member for i, member in enumerate(hexane_search.members)})
+
+# %% [markdown]
 # Butane gained 1.26 kJ/mol from its one torsion. Estimate how far the ensemble of
 # hexane lies below its best conformer, in kJ/mol, without the sign.
 
@@ -288,6 +296,7 @@ tl.budget.add("lowest conformer instead of ensemble", hexane_ensemble.G_min - he
 difluoroethane = tl.Molecule.from_smiles("FCCF", name="1,2-difluoroethane")
 dfe_xtb = tl.refine(tl.conformers(difluoroethane))
 print(f"GFN2-xTB: anti {dfe_xtb.populations[0]:.2f}, gauche {dfe_xtb.populations[1]:.2f}")
+viz.view({"anti": dfe_xtb.members[0], "gauche": dfe_xtb.members[1]})
 
 # %% [markdown]
 # Conformers differ by a few kJ/mol, so the method that supplies their energies matters. The

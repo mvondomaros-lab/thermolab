@@ -93,14 +93,10 @@ print("wavenumbers / cm⁻¹:", np.round(water_result.frequencies))
 # %% [markdown]
 # Measured: 1595, 3657 and 3756 cm⁻¹. `water_result.frequencies` is an *array*: it
 # holds several numbers. Arithmetic acts on each of them, and `[0]` selects the first
-# one (counting starts at 0). Move the slider to see the three motions. You do not need
-# to understand the code of this cell.
+# one (counting starts at 0). `viz.modes` shows the three motions: move the slider.
 
 # %%
-@viz.sliders(mode=[0, 1, 2])
-def show_mode(mode=0):
-    print(f"mode {mode}: {water_result.frequencies[mode]:.0f} cm⁻¹")
-    viz.view(water_result, mode=mode)
+viz.modes(water_result)
 
 # %% [markdown]
 # ### Exercise: Zero-point energy
@@ -312,6 +308,7 @@ benzene = tl.Molecule.from_smiles("c1ccccc1", name="benzene")
 benzene_result = tl.optfreq(benzene)
 benzene_thermo = tl.thermochemistry(benzene_result)
 tl.estimate("entropy of benzene", my_estimate, benzene_thermo.S, "J/(mol K)")
+viz.view(benzene_result)
 
 # %% [markdown]
 # ### Exercise: A wrong symmetry number

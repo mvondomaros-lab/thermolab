@@ -197,8 +197,8 @@ Energies are in kJ/mol, entropies in J/(mol K). Every function has a docstring:
   for solvent); suited to small molecules on a laptop.
 - **Reference data.** Precomputed results for the workshop molecules ship in
   `src/thermolab/data/`: B3LYP-D4/def2-TZVP(D) in the gas phase and in water,
-  CCSD(T)/cc-pVQZ single points for a few small molecules, and GFN2-xTB data
-  for a host–guest complex. Load them with `tl.reference.load("water")`.
+  CCSD(T)/cc-pVQZ single points for a few small molecules, and GFN2-xTB and
+  r²SCAN-3c data for a host–guest complex. Load them with `tl.reference.load("water")`.
 - The package is written for teaching and for small molecules: isolated
   molecules in the gas phase, in a continuum solvent or with a few explicit
   solvent molecules. Periodic systems and molecular dynamics are outside its

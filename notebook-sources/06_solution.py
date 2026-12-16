@@ -18,12 +18,13 @@
 #
 # $$G_\text{soln}(\mathrm{X}) = \underbrace{G_\text{gas}(\mathrm{X})}_{\text{1 bar, Parts 1–5}} \;+\; \underbrace{N k_\mathrm{B}T\ln\frac{c^\circ k_\mathrm{B}T}{p^\circ}}_{\text{1 bar}\,\to\,1\ \mathrm{mol/L}} \;+\; \underbrace{\Delta G_\text{solv}(\mathrm{X})}_{\text{gas}\,\to\,\text{solution, same concentration}}$$
 #
-# The first cell loads NumPy, ThermoLab and a constant.
+# The first cell loads NumPy, ThermoLab with its picture module `viz`, and a constant.
 
 # %%
 import numpy as np
 
 import thermolab as tl
+from thermolab import viz
 from thermolab.constants import HARTREE_KJ_PER_MOL
 
 # %% [markdown]
@@ -69,6 +70,7 @@ soln_species = {
     "H2O": tl.thermochemistry(tl.reference.load("water", LEVEL, solvent="water")),
     "H3O+": tl.thermochemistry(tl.reference.load("hydronium", LEVEL, solvent="water")),
 }
+viz.view(soln_species)
 
 # %% [markdown] answer: Under the hood: DFT in a continuum
 # In PySCF the continuum adds `.PCM()` and two settings to the DFT calculation of Part 2. For
@@ -172,6 +174,11 @@ print(f"error: {gas_units:.1f} pKa units")
 # | Species | HA | H₂O | A⁻ | H₃O⁺ |
 # |---|---|---|---|---|
 # | $\Delta G_\text{solv}$ / kJ/mol | −28.0 | −26.4 | −324.7 | −461.5 |
+#
+# The values of the neutral molecules are measured directly. Those of single ions are less certain:
+# an experiment always handles cations and anions together, and an assumption about the proton
+# divides the result between them. The sum of a cation and an
+# anion, which counts here, does not depend on this assumption.
 #
 # 1. Complete the function `solvation_error`: calculated minus measured solvation free energy of one species. `soln_species["HA"]` is the entry HA of the dictionary; the cell then applies the function to all four species.
 # 2. Add up the four errors with the coefficients of the reaction and convert the sum into p$K$ units.
