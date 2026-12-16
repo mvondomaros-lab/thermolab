@@ -24,10 +24,14 @@ def external_motions(masses, coords) -> np.ndarray:
         vectors.append((root[:, None] * axis).ravel())
         vectors.append((root[:, None] * np.cross(axis, r)).ravel())
     vectors = np.array(vectors)
-    # Singular value decomposition removes the missing rotation of linear molecules.
-    u, s, vt = np.linalg.svd(vectors, full_matrices=False)
-    keep = s > 1e-6 * s.max()
-    return vt[keep] if n > 1 else vt[:3]
+    _, _, vt = np.linalg.svd(vectors, full_matrices=False)  # largest singular value first
+    if n == 1:
+        return vt[:3]
+    # A linear molecule has one rotation less. Same criterion as Molecule.shape, so that a
+    # bond angle of 179.99 degrees after an optimisation counts as linear in both places.
+    gyration = (masses[:, None] * r).T @ r
+    moments = np.linalg.eigvalsh(np.trace(gyration) * np.eye(3) - gyration)
+    return vt[:5] if moments[0] < 1e-6 * moments[-1] else vt[:6]
 
 
 def harmonic_analysis(hessian, masses, coords):

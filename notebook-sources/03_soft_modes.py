@@ -9,8 +9,8 @@
 # you can
 #
 # - split a binding free energy into contributions and test each against a reference,
-# - explain how much entropy a soft vibration carries,
-# - apply the repairs of Grimme and of Truhlar and say what each assumes.
+# - say why a better model can give a worse result,
+# - decide how far to trust the free energy of a weakly bound complex.
 #
 # The first cell loads NumPy, matplotlib, ThermoLab with its modules `thermo` (formulas) and
 # `viz` (pictures), and constants.
@@ -49,9 +49,12 @@ viz.view(complex_result)
 # %% [markdown]
 # ### Exercise: The binding free energy
 #
-# Complete the function `host_guest(vib)`, which sets up host + guest → complex, following the
-# line for the host. The option `vib=` selects the model of the vibrations; for now it is the
-# harmonic oscillator of Parts 1 and 2.
+# How large is $\Delta G$ of binding in the model of Parts 1 and 2? The function `host_guest(vib)`
+# sets up host + guest → complex. The option `vib=` selects the model of the vibrations; for now it
+# is the harmonic oscillator. Complete the function, following the line for the host:
+#
+# 1. the thermochemistry of the guest,
+# 2. the thermochemistry of the complex.
 
 # %%
 # HINT: Guest and complex follow the line for the host, with `guest_result` and `complex_result`.
@@ -70,11 +73,14 @@ print(f"ΔG = {hg_harmonic.dG:.1f} kJ/mol, measured -21 kJ/mol")
 # %% [markdown]
 # Wrong by 10 kJ/mol, a factor of 60 in $K$. Is that the method, or the model?
 #
-# ### Exercise: Three suspects
+# ### Exercise: The suspects
 #
-# Compute the binding energy including solvation (`.dE`, lecture: $-92 + 11 = -81$ kJ/mol) and the
-# thermal contribution $\Delta G - \Delta E$ (lecture: +59 kJ/mol). Then compare the bars of the
-# picture with the table of the lecture.
+# The table of the lecture splits $\Delta G$ into contributions; each one is a suspect. Compare
+# yours with it, one at a time:
+#
+# 1. Compute the binding energy including solvation, `.dE` (lecture: $-92 + 11 = -81$ kJ/mol).
+# 2. Compute the thermal contribution $\Delta G - \Delta E$ (lecture: +59 kJ/mol).
+# 3. Compare the bars of the picture with the columns translation, rotation and vibration of the table. The picture shows the zero-point energy as a bar of its own; the lecture counts it with the vibration.
 
 # %%
 # HINT: The binding energy is `hg_harmonic.dE`.
@@ -95,25 +101,25 @@ viz.contributions(hg_harmonic);
 # and geometry. (The lecture counts $\Delta(pV) = -2.5$ kJ/mol with the translation, the picture
 # shows it separately.) Two parts do not. The vibrations give about $-24$ kJ/mol (with the zero-point
 # energy) instead of $-12$, so the thermal contribution is 11 kJ/mol too favourable. The binding
-# energy is 22 kJ/mol too weak. The two errors have opposite signs and partly cancel.
+# energy is 22 kJ/mol too weak. The two errors have opposite signs and partly cancel. The binding
+# energy depends on the electronic structure method and the solvation model (Parts 2 and 6), the
+# vibrations on the model of the motion.
 
 # %% [markdown]
-# The binding energy is a question of the electronic structure method and the solvation model
-# (Parts 2 and 6). The vibrations are a question of the model, and the complex has 18 modes below
-# 100 cm⁻¹. How much can such a mode carry?
+# One of the errors can be repaired here. It needs a closer look at a single vibration.
 #
-# ## How much entropy can one vibration carry?
+# ## How much entropy can one vibration contribute?
 #
 # For a harmonic oscillator with $x = \Theta_\text{vib}/T$
 #
 # $$\frac{S}{N k_\mathrm{B}} = \frac{x}{e^{x}-1} - \ln\!\left(1-e^{-x}\right)\;\xrightarrow{\;x\ll1\;}\;1 + \ln\frac{T}{\Theta_\text{vib}} .$$
 #
 # As the wavenumber goes to zero, the entropy grows without bound. A methyl group that rotates
-# completely freely against a heavy frame has 15.1 J/(mol K) at 298 K, as you saw in the
+# completely freely against a heavy frame contributes 15.1 J/(mol K) at 298 K, as you saw in the
 # lecture. `thermo.oscillator_entropy(nu, T)` evaluates the formula for one mode, per molecule in
 # J/K; times `N_A` gives J/(mol K).
 #
-# **Find the wavenumber** at which one harmonic vibration carries as much entropy as the free
+# **Find the wavenumber** at which one harmonic vibration contributes as much entropy as the free
 # methyl rotor: change `nu_try` and run the cell again until the result is 15.1 J/(mol K).
 
 # %%
@@ -156,12 +162,12 @@ def models(cutoff=100.0, T=300.0):
     ax.set_ylim(0, 45)
 
 # %% [markdown]
-# **Question.** Far below $\tilde\nu_0$, which model gives the smallest entropy? What does that mean
-# for a complex, which has more soft modes than its parts?
+# **Question.** A complex has more soft modes than its parts. With which model does it come out least
+# stable?
 
 # %% [markdown] answer
-# Truhlar's: every soft mode keeps the entropy of a mode at $\tilde\nu_0$. A complex loses the most
-# entropy with this model and comes out least stable; with the harmonic model it comes out most
+# With Truhlar's. Far below $\tilde\nu_0$ it gives the smallest entropy, because every soft mode
+# keeps the entropy of a mode at $\tilde\nu_0$. With the harmonic model the complex comes out most
 # stable. Above about $2\tilde\nu_0$ all models agree.
 
 # %% [markdown]
@@ -181,6 +187,20 @@ acid_result = tl.optfreq(acid)
 acid_dimer_result = tl.optfreq(tl.dock(acid_result, acid_result))
 print("six lowest modes of the dimer / cm⁻¹:", np.round(acid_dimer_result.frequencies[:6]))
 
+# %% [markdown] answer: Under the hood: what tl.dock does
+# `tl.dock` builds 24 starting structures. In each, the second molecule gets a random orientation
+# and approaches the first from a random direction until its closest atom is 2.2 Å away from an atom
+# of the first. Each start is then optimised with xtb, as you could do in a terminal:
+#
+# ```
+# xtb start.xyz --opt normal --gfn 2
+# ```
+#
+# `normal` is a looser convergence than the `tight` of `tl.optfreq`: at this stage the starts only
+# have to be sorted. ThermoLab removes duplicates (same energy and same rotational constants) and
+# returns the structure with the lowest energy. The search is a sample: more starts (`number=48`)
+# or another set of them (`seed=2`) can find a lower complex, above all for larger partners.
+
 # %% [markdown]
 # Then benzene and hexafluorobenzene, two flat rings that stack on each other:
 
@@ -196,13 +216,16 @@ viz.view(stack_result, mode=0)
 # structure is a minimum. A negative number in this list would stand for an imaginary
 # wavenumber: the energy then falls along the mode, and the structure is a saddle point (Part 8).
 #
-# The lowest mode lies at 6 cm⁻¹. Estimate its harmonic entropy with the result of your hunt:
-# 15.1 J/(mol K) at 92 cm⁻¹, and 5.8 J/(mol K) more for every halving of the wavenumber.
+# The lowest mode of the stack lies at 6 cm⁻¹. **Estimate its entropy** in the harmonic model at
+# 298 K, in J/(mol K). Two facts help:
+#
+# - A mode at 92 cm⁻¹ contributes 15.1 J/(mol K) (the result of your hunt).
+# - Every halving of the wavenumber adds 5.8 J/(mol K).
 
 # %%
 my_estimate = None  # J/(mol K)
 S_softest = thermo.oscillator_entropy(stack_result.frequencies[0], T) * N_A
-tl.estimate("entropy of the 6 1/cm mode", my_estimate, S_softest, "J/(mol K)")
+tl.estimate("entropy of the 6 cm⁻¹ mode", my_estimate, S_softest, "J/(mol K)")
 
 # %% [markdown] answer: How to estimate it
 # From 92 to 6 cm⁻¹ the wavenumber is halved about four times (92, 46, 23, 11.5, 5.75), so
@@ -210,7 +233,7 @@ tl.estimate("entropy of the 6 1/cm mode", my_estimate, S_softest, "J/(mol K)")
 # mode.
 
 # %% [markdown]
-# ### Exercise: Does the complex exist?
+# ### Exercise: Is the complex stable at 1 bar?
 #
 # The function `association` sets up the reaction A + B → AB with the model `vib` at the
 # temperature `T`. Compute the association free energy of both complexes with Grimme's model,
@@ -236,8 +259,8 @@ print(f"formic acid: ΔG = {acid_harmonic.dG:5.1f} kJ/mol (harmonic), {acid_grim
 print(f"ring stack:  ΔG = {stack_harmonic.dG:5.1f} kJ/mol (harmonic), {stack_grimme.dG:5.1f} kJ/mol (Grimme)")
 
 # %% [markdown]
-# For formic acid the model changes $\Delta G$ by 1 kJ/mol: the six new modes of the dimer are
-# stiff. For the two rings it changes $\Delta G$ by 13 kJ/mol, more than two powers of ten in $K$,
+# For formic acid the model changes $\Delta G$ by 1 kJ/mol: the six new modes of the dimer lie at
+# 74 cm⁻¹ and above, where the models differ little. For the two rings it changes $\Delta G$ by 13 kJ/mol, more than two powers of ten in $K$,
 # and turns the sign: at 298 K and 1 bar the harmonic model says that the complex forms,
 # Grimme's model that it does not.
 #
@@ -268,9 +291,12 @@ ax.legend(frameon=False);
 #
 # ### Exercise: The repair
 #
-# Recompute the host-guest complex with the two repairs, using your function `host_guest`, and
-# compare again with the lecture (thermal contribution +59 kJ/mol) and the measurement
-# ($\Delta G = -21$ kJ/mol).
+# Do the repairs bring the host-guest complex closer to the lecture (thermal contribution
+# +59 kJ/mol) and to the measurement ($\Delta G = -21$ kJ/mol)? Compute it again with your function
+# `host_guest`:
+#
+# 1. with Grimme's model,
+# 2. with Truhlar's model.
 
 # %%
 # HINT: `host_guest` takes the name of the model: `"grimme"` or `"truhlar"`.
@@ -293,19 +319,21 @@ for name, reaction in [("harmonic", hg_harmonic), ("grimme", hg_grimme), ("truhl
 # direction for the wrong reason.
 
 # %% [markdown]
-# The second culprit needs a better electronic structure method and solvation model, too expensive
-# for this workshop. The lecture has the result: −81 kJ/mol. Put it together with your thermal
-# contribution:
+# The next cell replaces one more contribution by that of the lecture: −81 kJ/mol, from density
+# functional theory and a better solvation model, both too expensive for this workshop.
 
 # %%
 dG_repaired = -81 + (hg_grimme.dG - hg_grimme.dE)
 print(f"both repaired: ΔG = {dG_repaired:.1f} kJ/mol, measured -21 kJ/mol")
 
 # %% [markdown]
-# Case closed: two errors, two repairs. One caution remains. The lecture's thermal contribution was
-# calculated with a repair of the same kind as Grimme's, so the agreement at +59 does not prove
-# that model right, and Truhlar's differs by 4 kJ/mol. Part 4 tests Grimme's model against a
-# measured entropy.
+# Two errors, two repairs, and the sum of the lecture ($-23$ kJ/mol) is reproduced. How good is the
+# agreement with the measurement? Two cautions:
+#
+# - The lecture's thermal contribution was calculated with a correction of the same kind as Grimme's. The agreement at +59 does not prove that model right, and Truhlar's differs by 4 kJ/mol. Part 4 tests Grimme's model against a measured entropy.
+# - Your calculation refers to 1 bar, a binding free energy measured in solution to 1 mol/L. Part 6 shows that this change of the reference state lowers $\Delta G$ of a binding reaction by another 8 kJ/mol.
+#
+# An agreement within a few kJ/mol is therefore partly luck.
 
 # %%
 tl.budget.add(
@@ -355,7 +383,7 @@ print(f"xtb:                    G - Nε_el = {xtb_G_thermal:.2f} kJ/mol")
 # ## What to take away
 #
 # - Split a wrong result into contributions and test each against a reference. Two errors can cancel; repairing one can move the result away from the measurement.
-# - The vibrational entropy lives in the soft modes: every halving of a soft wavenumber adds $N k_\mathrm{B}\ln 2$.
+# - Soft modes contribute much entropy in the harmonic model: every halving of a soft wavenumber adds $N k_\mathrm{B}\ln 2$.
 # - Association turns six translations and rotations into six vibrations. If they are soft, the model of a few modes can decide whether a complex exists.
 # - The repairs limit the entropy of soft modes. The model and its $\tilde\nu_0$ belong to the reported result.
 #
@@ -365,16 +393,149 @@ print(f"xtb:                    G - Nε_el = {xtb_G_thermal:.2f} kJ/mol")
 # %% [markdown]
 # ## Going further (open)
 #
-# - **Your own complex.** Dock two copies of water (`O`), methanol (`CO`) or acetic acid (`CC(=O)O`) and compute $\Delta G$ of the association with the three models. How many modes lie below 100 cm⁻¹, and at which temperature does $\Delta G$ change sign?
-# - **Build your own repair.** Write a function for the entropy of a mode in a model of your design (another switching function, another cap for the moment of inertia) with `thermo.oscillator_entropy` and `thermo.free_rotor_entropy`, and apply it to the ring stack. What would you have to know to decide which model is right?
-# - **Uncertain wavenumbers.** Multiply the modes of the ring stack below 100 cm⁻¹ by 0.7 and by 1.3 (`nu = stack_result.frequencies.copy()`, then `tl.thermochemistry(stack_result, frequencies=nu, vib=...)`). Which model reacts most? Which model reacts most when you change `cutoff=` instead?
-# - **Two benzene molecules.** Dock two benzene molecules and look at the lowest wavenumber. What does `tl.thermochemistry` report, and what does that do to $\Delta G$?
+# The questions are independent of each other. Below each one, *Notes* contain a first line of code,
+# the result and its explanation.
+#
+# ### Your own complex
+#
+# Dock two water molecules (`O`) or two methanol molecules (`CO`) and compute $\Delta G$ of the
+# association with the three models. How many modes of the complex lie below 100 cm⁻¹, and at which
+# temperature does $\Delta G$ change sign?
 
-# %% [markdown] answer: Notes on these questions
-# Water: the lowest mode of the dimer lies near 120 cm⁻¹, the models agree, and $\Delta G$ changes
-# sign near 165 K. Deciding between the repairs needs the true levels of the soft motions: the
-# potential along them (Part 4 for one rotor) or sampling by molecular dynamics. Uncertain
-# wavenumbers move the harmonic $\Delta G$ most; the cutoff moves Truhlar's most. The benzene
-# dimer ends with an imaginary mode of a few cm⁻¹: the surface is flat, and the sign is numerical
-# noise. The mode is left out, which raises $\Delta G$ by up to 8 kJ/mol. For larger partners the docking search is a sample; several runs
-# with larger `number` are needed before a "lowest" structure can be trusted.
+# %% [markdown] answer: Notes: Your own complex
+# **Start.** As for formic acid:
+#
+# ```python
+# water_result = tl.optfreq(tl.Molecule.from_smiles("O", name="water"))
+# water_pair = tl.optfreq(tl.dock(water_result, water_result))
+# association(water_result, water_result, water_pair, vib="grimme", T=200).dG
+# ```
+#
+# For the sign change, try temperatures in a loop such as `for t in range(100, 301, 5):`.
+#
+# **Result.**
+#
+# | | modes below 100 cm⁻¹ | $\Delta G$ at 298 K / kJ/mol: harmonic, Grimme, Truhlar | $\Delta G = 0$ at |
+# |---|---|---|---|
+# | water dimer | 0 (lowest 122 cm⁻¹) | 11.8, 12.0, 11.8 | 165 K in all three models |
+# | methanol dimer | 3 (27, 52, 61 cm⁻¹) | 15.2, 20.5, 21.3 | 151, 141, 127 K |
+#
+# **Explanation.** Both dimers are held by one hydrogen bond. At 298 K and 1 bar it does not
+# compensate the loss of translational and rotational entropy; the dimers form only below
+# 130 to 165 K. The water dimer has no soft mode, so the models agree. The three soft modes of
+# the methanol dimer move $\Delta G$ by 6 kJ/mol and the temperature of the sign change by 24 K.
+# (Acetic acid, `CC(=O)O`, ends at a structure with two imaginary modes; Part 8 shows how to leave
+# such a structure.)
+
+# %% [markdown]
+# ### Build your own repair
+#
+# Write a function for the entropy of a mode in a model of your design (another switching function,
+# another cap for the moment of inertia) with `thermo.oscillator_entropy` and
+# `thermo.free_rotor_entropy`, and apply it to the ring stack. What would you have to know to decide
+# which model is right?
+
+# %% [markdown] answer: Notes: Build your own repair
+# **Start.** Grimme's model with another exponent in the switching function; with `4` it gives
+# exactly `vib="grimme"`. `H` and `C_CM` come from `thermolab.constants`.
+#
+# ```python
+# def my_entropy(nu, T):
+#     w = 1 / (1 + (100 / nu) ** 2)       # Grimme: exponent 4
+#     I = H / (8 * np.pi**2 * C_CM * nu)   # rotor with the level spacing of the mode
+#     I = I * 1e-44 / (I + 1e-44)          # Grimme's cap
+#     return w * thermo.oscillator_entropy(nu, T) + (1 - w) * thermo.free_rotor_entropy(I, T)
+# ```
+#
+# The vibrational entropy changes in the association by that of the stack minus those of the two
+# rings. Exchange this part of the harmonic $\Delta G$:
+#
+# ```python
+# def S_vib(result, model):
+#     return np.sum(model(result.frequencies, T)) * N_A
+#
+# def dS_vib(model):
+#     return S_vib(stack_result, model) - S_vib(benzene_result, model) - S_vib(c6f6_result, model)
+#
+# stack_harmonic.dG - T * (dS_vib(my_entropy) - dS_vib(thermo.oscillator_entropy)) / 1000
+# ```
+#
+# **Result.** $\Delta G$ of the ring stack in kJ/mol:
+#
+# | harmonic | Grimme | exponent 2 | exponent 8 | cap $10^{-45}$ kg m² | cap $10^{-43}$ kg m² |
+# |---|---|---|---|---|---|
+# | −3.5 | 9.8 | 9.0 | 10.3 | 9.9 | 9.8 |
+#
+# **Explanation.** The step from oscillator to rotor changes $\Delta G$ by 13 kJ/mol; the shape of
+# the switch changes it by about 1 kJ/mol. The cap changes nothing here: the rotor of the 6 cm⁻¹
+# mode has $I = 5\times10^{-47}$ kg m², far below the cap, which acts only on modes below about
+# 0.03 cm⁻¹. To decide between the models you would need the true energy levels of the soft
+# motions, from the potential along each motion (Part 4 does this for one torsion) or from
+# molecular dynamics, and a measured $\Delta G$ or $\Delta S$ of association to compare with.
+
+# %% [markdown]
+# ### Uncertain wavenumbers
+#
+# The wavenumbers of soft modes are uncertain. Multiply the modes of the ring stack below 100 cm⁻¹
+# by 0.7 and by 1.3 and compute $\Delta G$ with the three models. Which model reacts most? Which
+# model reacts most when you change `cutoff=` instead?
+
+# %% [markdown] answer: Notes: Uncertain wavenumbers
+# **Start.** The option `frequencies=` gives the complex the changed wavenumbers:
+#
+# ```python
+# nu = stack_result.frequencies.copy()
+# nu[nu < 100] *= 0.7
+# species = {
+#     "A": tl.thermochemistry(benzene_result, vib="truhlar"),
+#     "B": tl.thermochemistry(c6f6_result, vib="truhlar"),
+#     "AB": tl.thermochemistry(stack_result, frequencies=nu, vib="truhlar"),
+# }
+# tl.Reaction("A + B -> AB", species).dG
+# ```
+#
+# For the cutoff, give all three molecules the same `cutoff=`.
+#
+# **Result.** $\Delta G$ in kJ/mol:
+#
+# | model | × 0.7 | × 1.0 | × 1.3 | $\tilde\nu_0$ = 50 cm⁻¹ | $\tilde\nu_0$ = 200 cm⁻¹ |
+# |---|---|---|---|---|---|
+# | harmonic | −8.8 | −3.5 | 0.4 | −3.5 | −3.5 |
+# | Grimme | 7.5 | 9.8 | 11.4 | 7.4 | 10.3 |
+# | Truhlar | 15.4 | 15.5 | 15.5 | 7.3 | 25.3 |
+#
+# **Explanation.** The wavenumbers move the harmonic $\Delta G$ most. Far below $k_\mathrm{B}T$ the
+# entropy of an oscillator grows with $-\ln\tilde\nu$: six soft modes times
+# $N k_\mathrm{B}\ln(1/0.7)$ are 17.8 J/(mol K), or 5.3 kJ/mol. The entropy of a free rotor grows
+# with $\tfrac12\ln I$, and $I \propto 1/\tilde\nu$, so Grimme's model reacts about half as much. Truhlar's
+# model ignores the wavenumbers below $\tilde\nu_0$, but $\tilde\nu_0$ sets the entropy of all six
+# modes: the cutoff moves it most.
+
+# %% [markdown]
+# ### Two benzene molecules
+#
+# Dock two benzene molecules and look at the lowest wavenumbers. What does `tl.thermochemistry`
+# report, and what does that do to $\Delta G$?
+
+# %% [markdown] answer: Notes: Two benzene molecules
+# **Start.** `benzene_pair = tl.optfreq(tl.dock(benzene_result, benzene_result))`, then
+# `association(benzene_result, benzene_result, benzene_pair)` for each model.
+#
+# **Result.** The lowest wavenumbers are −8.2, 5.0 and 30.1 cm⁻¹, and `tl.thermochemistry` warns:
+# "1 imaginary mode(s) (8i 1/cm) left out of the vibrational sum: the structure is not a minimum."
+# `tl.to_minimum(benzene_pair)` (Part 8) leaves the saddle point; its lowest mode lies at
+# 1.4 cm⁻¹. $\Delta G$ in kJ/mol:
+#
+# | model | imaginary mode left out | after `tl.to_minimum` |
+# |---|---|---|
+# | harmonic | 10.1 | −0.7 |
+# | Grimme | 20.1 | 14.5 |
+# | Truhlar | 23.8 | 22.0 |
+#
+# **Explanation.** On a surface this flat, small remaining forces decide whether the lowest
+# wavenumber comes out as 8i or as 1.4 cm⁻¹. Leaving the mode out removes its entropy. At 1.4 cm⁻¹
+# the mode contributes 50 J/(mol K) as a harmonic oscillator, 30 with Grimme's and 14 with Truhlar's
+# model, which gives every mode below $\tilde\nu_0$ the entropy of a mode at $\tilde\nu_0$. The
+# harmonic $\Delta G$ therefore changes by 11 kJ/mol between the two structures, Truhlar's by
+# 2 kJ/mol. Your numbers can differ: on this surface repeated runs give lowest wavenumbers between 8i
+# and 4 cm⁻¹, and `tl.to_minimum` does not always succeed.

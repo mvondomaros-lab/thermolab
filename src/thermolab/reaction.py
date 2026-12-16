@@ -12,6 +12,11 @@ from .constants import K_B, R, ROOM_TEMPERATURE, STANDARD_CONCENTRATION, STANDAR
 LN10 = math.log(10)
 
 
+def _exp(x: float) -> float:
+    """exp(x), infinite instead of an error when the number is too large for Python."""
+    return math.exp(x) if x < 709 else math.inf
+
+
 def standard_state_shift(T: float = ROOM_TEMPERATURE, p: float = STANDARD_PRESSURE) -> float:
     """Free energy change in kJ/mol on compressing an ideal gas from p to 1 mol/L.
 
@@ -23,7 +28,7 @@ def standard_state_shift(T: float = ROOM_TEMPERATURE, p: float = STANDARD_PRESSU
 
 def factor_in_K(delta_g: float, T: float = ROOM_TEMPERATURE) -> float:
     """Factor by which K changes when Delta G shifts by ``delta_g`` kJ/mol."""
-    return math.exp(-delta_g * 1e3 / (R * T))
+    return _exp(-delta_g * 1e3 / (R * T))
 
 
 def decade(T: float = ROOM_TEMPERATURE) -> float:
@@ -74,6 +79,11 @@ class Reaction:
     shifts: dict | None = None
 
     def __post_init__(self):
+        if not isinstance(self.equation, str):
+            raise InvalidInput(
+                "tl.Reaction needs the equation first, as text in quotes, and then the dictionary "
+                'of species: tl.Reaction("A -> B", {"A": a_thermo, "B": b_thermo}).'
+            )
         self.coefficients  # noqa: B018 - reports wrong names and values where they are written
 
     @property
@@ -99,7 +109,27 @@ class Reaction:
                     f"a value of type {type(value).__name__}. Pass tl.thermochemistry(...) of the "
                     "calculation result."
                 )
+        self._check_balance(coefficients)
         return coefficients
+
+    def _check_balance(self, coefficients) -> None:
+        """Every element and the charge must appear equally often on both sides."""
+        molecules = {name: getattr(self.species[name], "molecule", None) for name in coefficients}
+        if any(m is None for m in molecules.values()):
+            return
+        total: dict[str, float] = {}
+        for name, nu in coefficients.items():
+            for symbol in molecules[name].symbols:
+                element = "H" if symbol in ("D", "T") else symbol
+                total[element] = total.get(element, 0.0) + nu
+            total["charge"] = total.get("charge", 0.0) + nu * molecules[name].charge
+        wrong = [name for name, value in total.items() if abs(value) > 1e-9]
+        if wrong:
+            raise InvalidValue(
+                f"The reaction {self.equation!r} is not balanced: {', '.join(wrong)} differs "
+                "between the two sides. Check the coefficients, and that each name in the "
+                "dictionary belongs to the right molecule."
+            )
 
     @property
     def T(self) -> float:
@@ -152,7 +182,7 @@ class Reaction:
     @property
     def K(self) -> float:
         """Equilibrium constant for the reference states of the species' G."""
-        return math.exp(self.lnK)
+        return _exp(self.lnK)
 
     @property
     def pK(self) -> float:

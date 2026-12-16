@@ -5,7 +5,7 @@
    "The SMILES of water is the symbol of its only heavy atom, `\"O\"`; the hydrogen atoms are added automatically.",
    "Methane has one carbon atom, ammonia one nitrogen atom. Write the element symbol as a capital letter, in quotes."
   ],
-  "solution": "methane_smiles = \"C\"\nammonia_smiles = \"N\"\n\nmethane = tl.Molecule.from_smiles(methane_smiles, name=\"methane\")\nmethane_result = tl.optfreq(methane)\nmethane_thermo = tl.thermochemistry(methane_result)\nammonia = tl.Molecule.from_smiles(ammonia_smiles, name=\"ammonia\")\nammonia_result = tl.optfreq(ammonia)\nammonia_thermo = tl.thermochemistry(ammonia_result)\n\nprint(f\"methane: S = {methane_thermo.S:.1f} J/(mol K), tabulated 186.3\")\nprint(f\"ammonia: S = {ammonia_thermo.S:.1f} J/(mol K), tabulated 192.8\")\nprint(f\"water:   S = {water_thermo.S:.1f} J/(mol K), tabulated 188.8\")"
+  "solution": "methane_smiles = \"C\"\nammonia_smiles = \"N\"\n\nmethane = tl.Molecule.from_smiles(methane_smiles, name=\"methane\")\nmethane_result = tl.optfreq(methane)\nmethane_thermo = tl.thermochemistry(methane_result)\nammonia = tl.Molecule.from_smiles(ammonia_smiles, name=\"ammonia\")\nammonia_result = tl.optfreq(ammonia)\nammonia_thermo = tl.thermochemistry(ammonia_result)\n\nprint(f\"methane: S = {methane_thermo.S:.1f} J/(mol K)\")\nprint(f\"ammonia: S = {ammonia_thermo.S:.1f} J/(mol K)\")\nprint(f\"water:   S = {water_thermo.S:.1f} J/(mol K)\")"
  },
  "0.2": {
   "title": "Entropy and symmetry",
@@ -94,20 +94,20 @@
   "solution": "co_best = tl.thermochemistry(co_result, energy=co_cc.energy)\nwater_best = tl.thermochemistry(water_result, energy=water_cc.energy)\nco2_best = tl.thermochemistry(co2_result, energy=co2_cc.energy)\nh2_best = tl.thermochemistry(h2_result, energy=h2_cc.energy)\n\nwgs_best = tl.Reaction(\"CO + H2O -> CO2 + H2\", {\"CO\": co_best, \"H2O\": water_best, \"CO2\": co2_best, \"H2\": h2_best})\nprint(f\"ΔG = {wgs_best.dG:.1f} kJ/mol, K = {wgs_best.K:.1e}\")\nprint(f\"measured: ΔG = -28.6 kJ/mol, K = {np.exp(28600 / (R * T)):.1e}\")"
  },
  "2.4": {
-  "title": "Turning point",
+  "title": "The crossover temperature",
   "hints": [
-   "Solve $\\Delta H - T\\Delta S = 0$ for $T$. $\\Delta H$ is in kJ/mol and $\\Delta S$ in J/(mol K): multiply $\\Delta H$ by 1000.",
+   "From $\\Delta H - T\\Delta S = 0$ follows $T = \\Delta H/\\Delta S$. $\\Delta H$ is in kJ/mol and $\\Delta S$ in J/(mol K): multiply $\\Delta H$ by 1000. A guess of about 1 K means that this factor is missing.",
    "The second line calls the function with your first guess, as `wgs_at(500).K` does with 500 K."
   ],
-  "solution": "def wgs_at(T):\n    species = {\n        \"CO\": tl.thermochemistry(co_result, energy=co_cc.energy, T=T),\n        \"H2O\": tl.thermochemistry(water_result, energy=water_cc.energy, T=T),\n        \"CO2\": tl.thermochemistry(co2_result, energy=co2_cc.energy, T=T),\n        \"H2\": tl.thermochemistry(h2_result, energy=h2_cc.energy, T=T),\n    }\n    return tl.Reaction(\"CO + H2O -> CO2 + H2\", species)\n\n\nT_guess = wgs_best.dH * 1000 / wgs_best.dS\nK_guess = wgs_at(T_guess).K\n\nprint(f\"first guess: T = {T_guess:.0f} K, where K = {K_guess:.2f}\")"
+  "solution": "T_guess = wgs_best.dH * 1000 / wgs_best.dS\nprint(f\"first guess: T = {T_guess:.0f} K\")\n\nK_guess = wgs_at(T_guess).K\nprint(f\"there K = {K_guess:.2f}\")"
  },
  "2.5": {
-  "title": "The share of (E)",
+  "title": "The equilibrium mixture",
   "hints": [
    "Replace A by Z and B by E, in the equation and in the curly braces.",
    "Solve $K = x_E/(1 - x_E)$ for $x_E$: the result is $K/(1 + K)$. $K$ is `butene.K`. Multiply by 100."
   ],
-  "solution": "butene = tl.Reaction(\"Z -> E\", {\"Z\": z_thermo, \"E\": e_thermo})\nshare_E = 100 * butene.K / (1 + butene.K)\n\ntl.estimate(\"share of (E)-2-butene\", my_estimate, share_E, \"%\")"
+  "solution": "my_estimate = None  # percentage of (E), between 0 and 100\n\nbutene = tl.Reaction(\"Z -> E\", {\"Z\": z_thermo, \"E\": e_thermo})\npercentage_E = 100 * butene.K / (1 + butene.K)\n\ntl.estimate(\"percentage of (E)-2-butene\", my_estimate, percentage_E, \"%\")"
  },
  "2.6": {
   "title": "Pressure (optional)",
@@ -134,7 +134,7 @@
   "solution": "def host_guest(vib):\n    \"\"\"Reaction host + guest -> complex with the vibrational model vib.\"\"\"\n    host_thermo = tl.thermochemistry(host_result, vib=vib)\n    guest_thermo = tl.thermochemistry(guest_result, vib=vib)\n    complex_thermo = tl.thermochemistry(complex_result, vib=vib)\n    return tl.Reaction(\"H + G -> C\", {\"H\": host_thermo, \"G\": guest_thermo, \"C\": complex_thermo})\n\n\nhg_harmonic = host_guest(\"harmonic\")\nprint(f\"ΔG = {hg_harmonic.dG:.1f} kJ/mol, measured -21 kJ/mol\")"
  },
  "3.2": {
-  "title": "Three suspects",
+  "title": "The suspects",
   "hints": [
    "The binding energy is `hg_harmonic.dE`.",
    "The thermal contribution is everything except the binding energy: `hg_harmonic.dG` minus `hg_harmonic.dE`."
@@ -142,7 +142,7 @@
   "solution": "binding = hg_harmonic.dE\nthermal = hg_harmonic.dG - hg_harmonic.dE\n\nprint(f\"binding energy:       {binding:6.1f} kJ/mol, lecture -81\")\nprint(f\"thermal contribution: {thermal:6.1f} kJ/mol, lecture +59\")\nprint(\"modes of the complex below 100 cm⁻¹:\", np.sum(complex_result.frequencies < 100))\nviz.contributions(hg_harmonic);"
  },
  "3.3": {
-  "title": "Does the complex exist?",
+  "title": "Is the complex stable at 1 bar?",
   "hints": [
    "Copy the two harmonic lines and add the model as the last input of `association`.",
    "The model is written `vib=\"grimme\"`, with a comma in front of it."
@@ -208,8 +208,7 @@
  "5.2": {
   "title": "Butane by hand",
   "hints": [
-   "The Boltzmann factor is `np.exp(...)` of minus `dG_gauche` divided by `RT`.",
-   "The share is twice the gauche factor divided by `total`. The free energy is minus `RT` times `np.log(total)`."
+   "$N k_\\mathrm{B}T$ is `RT`, and the natural logarithm is `np.log`. Do not forget the minus sign."
   ],
   "solution": "dG_gauche = butane_ensemble.relative[1]  # G_gauche - G_anti in kJ/mol\nRT = R * T / 1000  # N k_B T for one mole, in kJ/mol\n\nfactor_gauche = np.exp(-dG_gauche / RT)\ntotal = 1.0 + 2 * factor_gauche  # anti, gauche(+), gauche(−)\np_gauche = 2 * factor_gauche / total\ndG_ensemble = -RT * np.log(total)\n\nprint(f\"by hand:   gauche {100 * p_gauche:.1f} %, G − G_anti = {dG_ensemble:.2f} kJ/mol\")\nprint(f\"ThermoLab: gauche {100 * butane_ensemble.populations[1]:.1f} %, G − G_anti = {butane_ensemble.G - butane_ensemble.G_min:.2f} kJ/mol\")"
  },
@@ -221,7 +220,7 @@
   "solution": "S_members = np.array([member.S for member in hexane_ensemble.members])  # J/(mol K)\nS_ensemble = np.sum(hexane_ensemble.populations * S_members) + hexane_ensemble.S_conf\n\nprint(f\"best conformer: S = {hexane_thermo.S:.1f} J/(mol K)\")\nprint(f\"ensemble:       S = {S_ensemble:.1f} J/(mol K), of which S_conf = {hexane_ensemble.S_conf:.1f}\")\nprint(\"measured:       S = 388.8 J/(mol K)\")"
  },
  "5.4": {
-  "title": "The gauche effect with DFT",
+  "title": "The same conformers with DFT",
   "hints": [
    "The line for gauche follows the line for anti, with `gauche_dft`.",
    "Remember butane: which of the two conformers has a mirror image that is a different structure? It counts twice."
@@ -268,35 +267,27 @@
   ],
   "solution": "def solvation(smiles, name):\n    \"\"\"ΔG_solv in kJ/mol with GFN2-xTB and ALPB: energy in the continuum minus energy in the gas phase.\"\"\"\n    molecule = tl.Molecule.from_smiles(smiles, name=name)\n    in_water = tl.optimize(molecule, solvent=\"water\")\n    in_gas = tl.optimize(molecule)\n    dG_solv = (in_water.energy - in_gas.energy) * HARTREE_KJ_PER_MOL\n    return dG_solv\n\n\nprint(f\"H2O:  {solvation('O', 'H2O'):6.1f} kJ/mol, measured  -26.4\")\nprint(f\"H3O+: {solvation('[OH3+]', 'H3O+'):6.1f} kJ/mol, measured -461.5\")\nprint(f\"OH-:  {solvation('[OH-]', 'OH-'):6.1f} kJ/mol, measured -438.1\")"
  },
- "6.6": {
-  "title": "The Born model (optional)",
-  "hints": [
-   "Translate the formula symbol by symbol, without $N$: $e$ is `e`, $\\varepsilon_0$ is `epsilon_0`, $\\pi$ is `np.pi`, and the square is `**2`.",
-   "Two pairs of parentheses are needed: one around the denominator $8\\pi\\varepsilon_0 a$, one around $1 - 1/\\varepsilon_r$. Do not forget the minus sign in front."
-  ],
-  "solution": "from scipy.constants import e, epsilon_0\n\n\ndef born(radius, eps_r):\n    \"\"\"Born solvation free energy in kJ/mol of a singly charged ion; radius in Å.\"\"\"\n    a = radius * ANGSTROM  # m\n    dG_per_ion = -(e**2) / (8 * np.pi * epsilon_0 * a) * (1 - 1 / eps_r)\n    return dG_per_ion * N_A / 1000\n\n\nprint(f\"a = 1.5 Å, water (ε_r = 78.4): {born(1.5, 78.4):.0f} kJ/mol\")\nprint(f\"a = 1.5 Å, ε_r = 10:           {born(1.5, 10):.0f} kJ/mol\")"
- },
  "7.1": {
   "title": "The reaction with explicit water",
   "hints": [
-   "$N k_\\mathrm{B} T$ for one mole is `N_A * K_B * T` in J/mol; multiply by `np.log(55.3)` and divide by 1000.",
-   "The reactants are $2 + 2n$ water molecules, each with the free energy `G_solution(water, vib)`.",
-   "$\\Delta G$ is products minus reactants, minus $2n$ times `liquid` (the formula above the exercise)."
+   "$N k_\\mathrm{B} T$ for one mole is `N_A * K_B * T` in J/mol. The natural logarithm is `np.log`; divide by 1000 for kJ/mol.",
+   "The number of water molecules times the free energy of one, `(2 + 2 * n) * G_solution(water)`, and then the extra free energy of those from the liquid.",
+   "The second term is `2 * n * liquid`, with a plus sign: water in the liquid lies higher than at 1 mol/L. If $\\Delta G$ for one water per ion is 210 kJ/mol, the sign is wrong."
   ],
-  "solution": "liquid = N_A * K_B * T * np.log(55.3) / 1000\n\n\ndef autoprotolysis(n, vib=\"grimme\"):\n    \"\"\"ΔG in kJ/mol of (2 + 2n) H2O -> H3O+(H2O)n + OH-(H2O)n in water.\"\"\"\n    cation = tl.microsolvate(h3o, n, solvent=\"water\")\n    anion = tl.microsolvate(oh, n, solvent=\"water\")\n    G_products = G_solution(cation, vib) + G_solution(anion, vib)\n    G_reactants = (2 + 2 * n) * G_solution(water, vib)\n    dG = G_products - G_reactants - 2 * n * liquid\n    return dG\n\n\nprint(f\"correction: {liquid:.2f} kJ/mol per water molecule from the liquid\")\nprint(f\"bare ions:            ΔG = {autoprotolysis(0):.1f} kJ/mol\")\nprint(f\"one water per ion:    ΔG = {autoprotolysis(1):.1f} kJ/mol, measured 99.8 kJ/mol\")"
+  "solution": "liquid = N_A * K_B * T * np.log(55.3) / 1000\n\n\ndef autoprotolysis(n):\n    \"\"\"ΔG in kJ/mol of (2 + 2n) H2O -> H3O+(H2O)n + OH-(H2O)n in water.\"\"\"\n    cation = tl.microsolvate(h3o, n, solvent=\"water\")\n    anion = tl.microsolvate(oh, n, solvent=\"water\")\n    G_products = G_solution(cation) + G_solution(anion)\n    G_reactants = (2 + 2 * n) * G_solution(water) + 2 * n * liquid\n    dG = G_products - G_reactants\n    return dG\n\n\nprint(f\"correction: {liquid:.2f} kJ/mol per water molecule from the liquid\")\nprint(f\"bare ions:            ΔG = {autoprotolysis(0):.1f} kJ/mol\")\nprint(f\"one water per ion:    ΔG = {autoprotolysis(1):.1f} kJ/mol, measured 99.8 kJ/mol\")"
  },
  "7.2": {
   "title": "The control experiment",
   "hints": [
-   "The reactants are $1 + n$ water molecules, each with the free energy `G_solution(water)`.",
-   "Product minus reactants, minus $n$ times `liquid`: `G_solution(cluster) - (1 + n) * G_solution(water) - n * liquid`."
+   "As in `autoprotolysis`, with $1 + n$ water molecules instead of $2 + 2n$, and $n$ of them from the liquid.",
+   "The product is the cluster: `G_solution(cluster)`, minus the reactants."
   ],
-  "solution": "h2o = tl.Molecule.from_smiles(\"O\", name=\"H2O\")\n\n\ndef control(n):\n    \"\"\"ΔG in kJ/mol of H2O + n H2O(liquid) -> H2O(H2O)n in water.\"\"\"\n    cluster = tl.microsolvate(h2o, n, solvent=\"water\")\n    dG = G_solution(cluster) - (1 + n) * G_solution(water) - n * liquid\n    return dG\n\n\ndG_control = np.array([control(n) for n in range(7)])\nprint(\"control ΔG / kJ/mol:\", np.round(dG_control))"
+  "solution": "h2o = tl.Molecule.from_smiles(\"O\", name=\"H2O\")\n\n\ndef control(n):\n    \"\"\"ΔG in kJ/mol of H2O + n H2O(liquid) -> H2O(H2O)n in water.\"\"\"\n    cluster = tl.microsolvate(h2o, n, solvent=\"water\")\n    G_reactants = (1 + n) * G_solution(water) + n * liquid\n    dG = G_solution(cluster) - G_reactants\n    return dG\n\n\ndG_control = np.array([control(n) for n in range(7)])\nprint(\"control ΔG / kJ/mol:\", np.round(dG_control))"
  },
  "7.3": {
   "title": "Equal surroundings",
   "hints": [
-   "\"Minus twice the control reaction\" holds for the free energies as well.",
+   "A reaction run backwards has $-\\Delta_\\mathrm{r}G$; twice the reaction has twice its $\\Delta_\\mathrm{r}G$.",
    "The line starts with `dG_explicit - 2 *`."
   ],
   "solution": "dG_equal = dG_explicit - 2 * dG_control\n\nprint(\"equal surroundings, ΔG / kJ/mol:\", np.round(dG_equal))"

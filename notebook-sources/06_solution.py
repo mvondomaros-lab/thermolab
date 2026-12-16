@@ -10,7 +10,7 @@
 #
 # - put together $\Delta_\mathrm{r}G$ in solution with a thermodynamic cycle,
 # - locate an error by splitting a result into the steps of the cycle,
-# - predict a p$K_\mathrm{a}$ relative to a reference acid, and say why this works,
+# - repair a predicted p$K_\mathrm{a}$, and say why the repair works,
 # - compute solvation free energies with a continuum model and judge their size.
 #
 # The thermodynamic cycle of the lecture gives $G$ of every species X in solution at
@@ -18,17 +18,13 @@
 #
 # $$G_\text{soln}(\mathrm{X}) = \underbrace{G_\text{gas}(\mathrm{X})}_{\text{1 bar, Parts 1–5}} \;+\; \underbrace{N k_\mathrm{B}T\ln\frac{c^\circ k_\mathrm{B}T}{p^\circ}}_{\text{1 bar}\,\to\,1\ \mathrm{mol/L}} \;+\; \underbrace{\Delta G_\text{solv}(\mathrm{X})}_{\text{gas}\,\to\,\text{solution, same concentration}}$$
 #
-# The first cell loads NumPy, matplotlib, ThermoLab with `viz`, and constants.
+# The first cell loads NumPy, ThermoLab and a constant.
 
 # %%
-import matplotlib.pyplot as plt
 import numpy as np
 
 import thermolab as tl
-from thermolab import viz
-from thermolab.constants import ANGSTROM, HARTREE_KJ_PER_MOL, N_A
-
-T = 298.15  # K
+from thermolab.constants import HARTREE_KJ_PER_MOL
 
 # %% [markdown]
 # ## Reference states
@@ -55,11 +51,15 @@ print(f"N k_B T ln 10:    {tl.decade():.2f} kJ/mol")
 #
 # The measured p$K_\mathrm{a}$ of acetic acid is 4.76. The reference data contain the
 # four species of the reaction, calculated with density functional theory
-# (B3LYP-D4/def2-TZVPD) in the continuum model C-PCM, a dielectric around a cavity
-# that holds the molecule. `solvent="water"` loads these results; geometry,
-# wavenumbers and energy were all obtained in the continuum. Acetate turns its methyl
-# group almost freely (lowest mode 14 cm⁻¹), so the two acids are evaluated with the
-# quasi-RRHO model of Part 3.
+# (B3LYP-D4/def2-TZVPD) in the continuum model C-PCM. A continuum model replaces the water
+# molecules by a dielectric medium around a cavity shaped like the molecule: the charges of the
+# molecule polarise the medium, and the polarised medium acts back on the electrons. The D in
+# def2-TZVPD adds diffuse basis functions, which extend far from the nuclei; anions need them,
+# because their extra electron is loosely bound.
+#
+# `solvent="water"` loads these results; geometry, wavenumbers and energy were all obtained
+# in the continuum. Acetate turns its methyl group almost freely (lowest mode 14 cm⁻¹), so
+# the two acids are evaluated with the quasi-RRHO model of Part 3.
 
 # %%
 LEVEL = "b3lyp-d4/def2-tzvpd"
@@ -69,6 +69,26 @@ soln_species = {
     "H2O": tl.thermochemistry(tl.reference.load("water", LEVEL, solvent="water")),
     "H3O+": tl.thermochemistry(tl.reference.load("hydronium", LEVEL, solvent="water")),
 }
+
+# %% [markdown] answer: Under the hood: DFT in a continuum
+# In PySCF the continuum adds `.PCM()` and two settings to the DFT calculation of Part 2. For
+# hydroxide, an anion with two atoms (about two seconds):
+#
+# ```python
+# from pyscf import dft, gto
+#
+# # elements and coordinates in Å, the charge, and the basis set
+# hydroxide = gto.M(atom="O 0 0 0; H 0 0 0.97", charge=-1, basis="def2-tzvpd")
+#
+# calculation = dft.RKS(hydroxide).density_fit().PCM()  # DFT inside a continuum
+# calculation.with_solvent.method = "C-PCM"
+# calculation.with_solvent.eps = 78.3553                # relative permittivity of water
+# calculation.xc = "b3lyp"
+# calculation.disp = "d4"
+# energy = calculation.kernel()                         # electronic energy in water, in Hartree
+# ```
+#
+# Optimisation and frequencies follow as in Part 2, with the continuum switched on throughout.
 
 # %% [markdown]
 # ### Exercise: The direct route
@@ -144,11 +164,17 @@ print(f"error: {gas_units:.1f} pKa units")
 #
 # ### Exercise: Solvation
 #
-# The solvation free energy of a species is the difference between the two calculations,
-# $\Delta G_\text{solv} = G_\text{soln} - G_\text{gas}$ (third step of the cycle). Complete
-# the function `solvation_error`, which compares it with the measured value;
-# `soln_species["HA"]` is the entry HA of the dictionary. Then add up the four errors with
-# the coefficients of the reaction and convert the sum into p$K$ units.
+# Two suspects remain: the solvation of the neutral molecules and that of the ions. One test
+# covers both: compare the calculated solvation free energy of each species with the measured
+# value. The calculated one is the difference between the two calculations,
+# $\Delta G_\text{solv} = G_\text{soln} - G_\text{gas}$ (third step of the cycle). Measured:
+#
+# | Species | HA | H₂O | A⁻ | H₃O⁺ |
+# |---|---|---|---|---|
+# | $\Delta G_\text{solv}$ / kJ/mol | −28.0 | −26.4 | −324.7 | −461.5 |
+#
+# 1. Complete the function `solvation_error`: calculated minus measured solvation free energy of one species. `soln_species["HA"]` is the entry HA of the dictionary; the cell then applies the function to all four species.
+# 2. Add up the four errors with the coefficients of the reaction and convert the sum into p$K$ units.
 
 # %%
 def solvation_error(name, measured):
@@ -173,17 +199,16 @@ print(f"together: {solvation_units:.1f} pKa units")
 # **Question.** Which suspect is guilty?
 
 # %% [markdown] answer
-# The solvation of the ions. The continuum solvates water and acetic acid within 1.3 kJ/mol,
-# but it under-solvates acetate by 43 kJ/mol and H₃O⁺ by 93 kJ/mol. Together they shift the
-# p$K_\mathrm{a}$ up by 24 units; the gas phase shifts it down by 1.3. This accounts for the
-# error of 22 units. The error of H₃O⁺ is the larger one.
+# The solvation of the ions. The continuum solvates water and acetic acid within 1.3 kJ/mol.
+# For acetate its solvation free energy is 43 kJ/mol less negative than measured, for H₃O⁺
+# 93 kJ/mol: the ions are *under-solvated*. Together they shift the p$K_\mathrm{a}$ up by
+# 24 units; the gas phase shifts it down by 1.3. This accounts for the error of 22 units. The error of H₃O⁺ is the larger one.
 
 # %% [markdown]
-# ## The repair
+# ## The repair: a reference acid
 #
-# If the error lies in the solvation of ions, a reaction that keeps the same kind of ion on
-# both sides should let it cancel. Let acetic acid give its proton to the anion of a
-# similar acid, formic acid ($\mathrm{p}K_\mathrm{a} = 3.75$), instead of to water:
+# Let acetic acid give its proton to the anion of a similar acid,
+# formic acid ($\mathrm{p}K_\mathrm{a} = 3.75$), instead of to water:
 #
 # $$\mathrm{HA + Ref^- \rightleftharpoons A^- + HRef},\qquad \mathrm{p}K_\mathrm{a}(\mathrm{HA}) = \mathrm{p}K_\mathrm{a}(\mathrm{HRef}) + \frac{\Delta_\mathrm{r}G}{N k_\mathrm{B}T\ln 10}.$$
 #
@@ -245,12 +270,17 @@ tl.budget.add("pKa, relative to formic acid: C-PCM instead of measured", (pKa_re
 #
 # ### Exercise: A continuum model of your own
 #
-# GFN2-xTB contains the continuum model ALPB, a generalised Born model from the lecture.
-# `tl.optimize(molecule, solvent="water")` optimises in the continuum,
-# `tl.optimize(molecule)` in the gas phase; `.energy` is the electronic energy in Hartree.
-# The difference of the two energies is the solvation free energy at equal concentration.
-# Complete the function `solvation`; the last lines apply it to water and to the two ions
-# that water forms, H₃O⁺ and OH⁻.
+# Does a second continuum model do better for small ions? GFN2-xTB contains the continuum
+# model ALPB, a generalised Born model from the lecture. The function `solvation` computes
+# the solvation free energy at equal concentration as the difference of two optimised
+# energies, in the continuum and in the gas phase. `tl.optimize(molecule, solvent="water")`
+# optimises in the continuum, `tl.optimize(molecule)` in the gas phase; `.energy` is the
+# electronic energy in Hartree.
+#
+# 1. Complete the gas-phase optimisation `in_gas`.
+# 2. Complete `dG_solv`: the difference of the two energies, converted into kJ/mol.
+#
+# The last lines apply the function to water and to the two ions that water forms, H₃O⁺ and OH⁻.
 
 # %%
 def solvation(smiles, name):
@@ -268,74 +298,23 @@ print(f"H2O:  {solvation('O', 'H2O'):6.1f} kJ/mol, measured  -26.4")
 print(f"H3O+: {solvation('[OH3+]', 'H3O+'):6.1f} kJ/mol, measured -461.5")
 print(f"OH-:  {solvation('[OH-]', 'OH-'):6.1f} kJ/mol, measured -438.1")
 
-# %% [markdown]
-# ALPB misses OH⁻ by 54 kJ/mol and H₃O⁺ by 36 kJ/mol: 12 and 8 % of the measured values,
-# and still several powers of ten in $K$. Why is a small ion so hard? The simplest continuum
-# model shows what matters.
+# %% [markdown] answer: Under the hood: xtb in a continuum
+# For H₃O⁺, the two optimisations in a terminal are
 #
-# ### Exercise: The Born model (optional)
+# ```
+# xtb h3o.xyz --opt tight --gfn 2 --chrg 1 --alpb water
+# xtb h3o.xyz --opt tight --gfn 2 --chrg 1
+# ```
 #
-# The Born model of the lecture places a charge $ze$ in a spherical cavity of radius $a$
-# inside a dielectric with relative permittivity $\varepsilon_r$:
-#
-# $$\Delta G_\text{Born} = -N\,\frac{z^2e^2}{8\pi\varepsilon_0 a}\left(1-\frac{1}{\varepsilon_r}\right).$$
-#
-# SciPy supplies the elementary charge `e` and the vacuum permittivity `epsilon_0`. Complete
-# the function `born` for $z = 1$: the formula for one ion, in J, without the factor $N$.
-
-# %%
-from scipy.constants import e, epsilon_0
-
-
-def born(radius, eps_r):
-    """Born solvation free energy in kJ/mol of a singly charged ion; radius in Å."""
-    a = radius * ANGSTROM  # m
-    # HINT: Translate the formula symbol by symbol, without $N$: $e$ is `e`, $\varepsilon_0$ is `epsilon_0`, $\pi$ is `np.pi`, and the square is `**2`.
-    # HINT: Two pairs of parentheses are needed: one around the denominator $8\pi\varepsilon_0 a$, one around $1 - 1/\varepsilon_r$. Do not forget the minus sign in front.
-    dG_per_ion = -(e**2) / (8 * np.pi * epsilon_0 * a) * (1 - 1 / eps_r)  # BLANK
-    return dG_per_ion * N_A / 1000
-
-
-print(f"a = 1.5 Å, water (ε_r = 78.4): {born(1.5, 78.4):.0f} kJ/mol")
-print(f"a = 1.5 Å, ε_r = 10:           {born(1.5, 10):.0f} kJ/mol")
+# `--chrg 1` sets the charge of the molecule, and `--alpb water` surrounds it with the continuum
+# of water. The difference of the two final energies, $-5.2502 - (-5.0882)$ Hartree, is the
+# −425 kJ/mol printed above.
 
 # %% [markdown]
-# **Question.** Why does the result change so little between $\varepsilon_r = 10$ and 78.4?
-
-# %% [markdown] answer
-# The factor $1 - 1/\varepsilon_r$ is 0.90 for $\varepsilon_r = 10$ and 0.99 for water. Any
-# polar solvent screens the charge almost completely. What decides is the radius.
-
-# %% [markdown]
-# **Find the radius:** move the slider until the Born model gives the measured solvation
-# free energy of OH⁻, −438 kJ/mol. You do not need to understand the code of this cell.
-
-# %%
-@viz.sliders(radius=(1.0, 2.5, 0.01))
-def born_radius(radius=2.0):
-    radii = np.linspace(1.0, 2.5, 200)
-    fig, ax = plt.subplots(figsize=(6.0, 3.6), layout="constrained")
-    ax.plot(radii, born(radii, 78.4), color="0.2")
-    ax.plot(radius, born(radius, 78.4), "o", color="C3")
-    ax.axhline(-438.1, color="C0", ls="--", lw=0.9, label="OH⁻, measured")
-    ax.axhline(-461.5, color="C1", ls="--", lw=0.9, label="H₃O⁺, measured")
-    ax.set_xlim(1.0, 2.5)
-    ax.set_ylim(-700, -250)
-    ax.set_xlabel("a / Å")
-    ax.set_ylabel(r"$\Delta G_\mathrm{Born}$ / kJ mol$^{-1}$")
-    ax.legend(frameon=False)
-    ax.set_title(f"a = {radius:.2f} Å: ΔG_Born = {born(radius, 78.4):.0f} kJ/mol")
-
-# %% [markdown]
-# **Question.** OH⁻ needs $a = 1.57$ Å. Is that a sensible radius? In crystals, OH⁻ behaves
-# as a sphere of radius 1.32 Å; the van der Waals radius of an oxygen atom is 1.52 Å.
-
-# %% [markdown] answer
-# As a size, yes: it is about the size of the oxygen atom that carries the charge. But it
-# is a fitted number. With the crystal radius, 1.32 Å, the Born model gives −520 kJ/mol,
-# 82 kJ/mol too much. The radius absorbs everything that the model leaves out, above all
-# the strong hydrogen bonds of the first solvation shell. An error of 0.2 Å in the radius
-# costs about 50 kJ/mol.
+# For H₃O⁺ ALPB is better than C-PCM: 36 instead of 93 kJ/mol too weak. OH⁻ is 54 kJ/mol too weak.
+# For water ALPB is worse: 12 kJ/mol too strong, where C-PCM was right within 0.3. Every one of these
+# errors is several times the 5.7 kJ/mol that change $K$ by a factor of 10, except that of C-PCM for
+# water. Why small ions are so hard is the topic of the question *The Born model* at the end.
 
 # %%
 tl.budget.plot();
@@ -345,7 +324,7 @@ tl.budget.plot();
 #
 # - $G$ in solution = gas-phase $G$ + change of reference state (7.96 kJ/mol per species, cancels when the number of species stays the same) + solvation free energy.
 # - Splitting a result into the steps of the cycle shows where an error sits.
-# - Continuum models solvate neutral molecules within a few kJ/mol. For small ions they miss by 30 to 90 kJ/mol, and a reaction that creates ions inherits the error in full.
+# - For neutral molecules the solvation free energies of continuum models are right within about 10 kJ/mol. For small ions they miss by 30 to 90 kJ/mol, and a reaction that creates ions inherits the error in full.
 # - A reference acid of the same kind lets the error of the ions cancel. A calculated p$K_\mathrm{a}$ is a statement about error cancellation as much as about the molecule.
 #
 # **To discuss.** The error of the ions sits in the first solvation shell. What would a
@@ -354,19 +333,148 @@ tl.budget.plot();
 # %% [markdown]
 # ## Going further (open)
 #
-# - **The fast method.** Repeat the relative p$K_\mathrm{a}$ with GFN2-xTB and ALPB alone (`tl.optfreq(molecule, solvent="water")`, then `tl.to_minimum(result, solvent="water")` and `vib="grimme"`), for acetic acid and for chloroacetic acid (`OC(=O)CCl`, measured 2.87). Is the trend right? Read the warnings for acetate.
-# - **The choice of reference.** Predict the p$K_\mathrm{a}$ of chloroacetic acid relative to formic acid and relative to acetic acid (4.76). Which reference is better, and can you say why before computing? Then try phenol (`Oc1ccccc1`, measured 9.99).
-# - **Autoprotolysis.** Compute p$K_\mathrm{w}$ from the C-PCM data in `soln_species` and the hydroxide in water (`tl.reference.load("hydroxide", LEVEL, solvent="water")`). Which errors add up here, and which cancel?
-# - **A tautomer equilibrium.** 2-Hydroxypyridine (`Oc1ccccn1`) and 2-pyridone (`O=c1cccc[nH]1`) are nearly equal in energy in the gas phase; in water the pyridone dominates by about three orders of magnitude. Reproduce the trend with GFN2-xTB and ALPB.
+# The questions are independent of each other. Below each one, *Notes* contain a first line of code,
+# the result and its explanation.
+#
+# ### The fast method
+#
+# Repeat the p$K_\mathrm{a}$ relative to formic acid with GFN2-xTB and ALPB alone, for acetic acid and
+# for chloroacetic acid (`OC(=O)CCl`, measured 2.87). Is the order right? Which part of the
+# calculation causes the difference to the DFT result?
 
-# %% [markdown] answer: Notes on these questions
-# Fast method: relative to formic acid, 10.37 for acetic acid and 3.49 for chloroacetic
-# acid: the order is right, the values scatter. With GFN2-xTB the methyl group of acetate
-# turns with a barrier of 0.03 kJ/mol, `tl.to_minimum` finds no minimum, and the
-# electronic energy, the solvation and the thermal part each contribute more than one
-# p$K$ unit. Reference: with the fast method, chloroacetic acid comes out at −2.12
-# relative to acetic acid, because the large error of acetate enters with the reference;
-# test a reference first by computing its own p$K_\mathrm{a}$ against a second one.
-# Autoprotolysis: $\Delta_\mathrm{r}G = 276$ kJ/mol, p$K_\mathrm{w} = 44.9$ instead of 14.0
-# ($K_\mathrm{w} = K \times 55.3^2$); both ions are under-solvated by about 90 kJ/mol, and the
-# errors add. Tautomers: the pyridone has the much larger dipole moment.
+# %% [markdown] answer: Notes: The fast method
+# **Start.** One function for the free energy of a species in the continuum:
+#
+# ```python
+# def G_alpb(smiles):
+#     result = tl.optfreq(tl.Molecule.from_smiles(smiles), solvent="water")
+#     result = tl.to_minimum(result, solvent="water")  # only acts if a mode is imaginary
+#     return tl.thermochemistry(result, vib="grimme")
+# ```
+#
+# The species then go into `tl.Reaction("HA + Ref- -> A- + HRef", ...)` as before, with formic acid
+# `OC=O` and formate `[O-]C=O`.
+#
+# **Result.** Acetic acid about 10 (measured 4.76), chloroacetic acid 3.5 (measured 2.87). Your value
+# for acetic acid can differ by 0.4 units: the methyl group of acetate turns almost freely, and
+# depending on tiny differences in the structure its torsion comes out as a soft mode or as an
+# imaginary one, which `tl.thermochemistry` leaves out with a warning (Part 8). The exchange
+# reaction of acetic acid has $\Delta_\mathrm{r}G \approx 36$ kJ/mol, against 14.1 kJ/mol with DFT and
+# C-PCM. The 22 kJ/mol come from three parts, each obtained by repeating the calculation in the gas
+# phase (without `solvent=`):
+#
+# | | GFN2-xTB/ALPB | B3LYP-D4/C-PCM |
+# |---|---|---|
+# | electronic energy in the gas phase | 23.8 | 17.3 |
+# | solvation | 9.8 | −0.4 |
+# | thermal part | 2 to 4 | −2.9 |
+#
+# **Explanation.** The order is right, the values are not. Errors of 5 to 10 kJ/mol in each part,
+# about one p$K$ unit each, add up here. ALPB distinguishes acetate from formate by 5.7 kJ/mol in
+# the solvation free energy, where C-PCM sees no difference.
+
+# %% [markdown]
+# ### The choice of reference
+#
+# With the fast method, predict the p$K_\mathrm{a}$ of chloroacetic acid relative to formic acid and
+# relative to acetic acid (4.76). Which reference is better? Then try phenol (`Oc1ccccc1`, measured
+# 9.99).
+
+# %% [markdown] answer: Notes: The choice of reference
+# **Start.** The function `G_alpb` of the previous notes; for the reference acetic acid the
+# equation stays the same, with acetic acid as `HRef`, acetate as `Ref-`, and 4.76 in place of 3.75.
+#
+# **Result.** p$K_\mathrm{a}$ with GFN2-xTB and ALPB:
+#
+# | Acid | measured | relative to formic acid | relative to acetic acid |
+# |---|---|---|---|
+# | chloroacetic acid | 2.87 | 3.5 | about −2 |
+# | phenol | 9.99 | 21.6 | about 16 |
+#
+# **Explanation.** Acetic acid looks like the better reference for chloroacetic acid, and it is the
+# worse one. A reference brings its own error: formic acid relative to acetic acid comes out at
+# about −2 instead of 3.75, the error of more than 5 units of the previous notes. Test a reference first by
+# computing its own p$K_\mathrm{a}$ against a second one. Phenol fails with both, because the
+# charge of phenolate spreads over the ring, while a carboxylate holds it on two oxygen atoms: the
+# errors of anions of different kinds do not cancel.
+
+# %% [markdown]
+# ### Autoprotolysis
+#
+# Compute p$K_\mathrm{w}$ from the C-PCM data in `soln_species` and the hydroxide in water
+# (`tl.reference.load("hydroxide", LEVEL, solvent="water")`); measured 14.0. Which errors add up
+# here, and which cancel?
+
+# %% [markdown] answer: Notes: Autoprotolysis
+# **Start.** `tl.Reaction("2 H2O -> H3O+ + OH-", ...)` with the three species. Both ions are
+# products, and water is the solvent of both: $K_\mathrm{w} = K\times 55.3^2$, so
+# `autoprotolysis.dG / tl.decade() - 2 * np.log10(55.3)`.
+#
+# **Result.** $\Delta_\mathrm{r}G = 276.0$ kJ/mol and p$K_\mathrm{w} = 44.9$ instead of 14.0. The
+# solvation free energy of OH⁻ comes out at −348.4 kJ/mol (measured −438.1), that of H₃O⁺ at
+# −368.8 kJ/mol (measured −461.5).
+#
+# **Explanation.** Both ions are under-solvated by about 90 kJ/mol, and both are products: their
+# errors add up to 182 kJ/mol, 32 units. The changes of reference state cancel, as in the direct
+# route, and the solvation of water is right within 0.3 kJ/mol. The rest, about −1 unit, comes from
+# the gas phase.
+
+# %% [markdown]
+# ### The Born model
+#
+# Why is a small ion so hard? The Born model of the lecture places a charge $ze$ in a spherical
+# cavity of radius $a$ inside a dielectric with relative permittivity $\varepsilon_r$:
+#
+# $$\Delta G_\text{Born} = -N\,\frac{z^2e^2}{8\pi\varepsilon_0 a}\left(1-\frac{1}{\varepsilon_r}\right).$$
+#
+# How does the result for a singly charged ion depend on $\varepsilon_r$ and on $a$? Which radius gives
+# the measured $-438$ kJ/mol of OH⁻, and is it sensible? In crystals, OH⁻ behaves as a sphere of radius
+# 1.32 Å; the van der Waals radius of an oxygen atom is 1.52 Å.
+
+# %% [markdown] answer: Notes: The Born model
+# **Start.** The formula for one ion, then times $N_\mathrm{A}$:
+#
+# ```python
+# from scipy.constants import e, epsilon_0
+# from thermolab.constants import ANGSTROM, N_A
+#
+# def born(radius, eps_r):
+#     a = radius * ANGSTROM  # m
+#     return -(e**2) / (8 * np.pi * epsilon_0 * a) * (1 - 1 / eps_r) * N_A / 1000
+# ```
+#
+# **Result** in kJ/mol:
+#
+# | $a$ / Å | $\varepsilon_r$ | $\Delta G_\text{Born}$ |
+# |---|---|---|
+# | 1.50 | 10 | −417 |
+# | 1.50 | 78.4 | −457 |
+# | 1.32 | 78.4 | −520 |
+# | 1.57 | 78.4 | −437 |
+# | 1.77 | 78.4 | −388 |
+#
+# **Explanation.** From $\varepsilon_r = 10$ to 78.4 the permittivity grows eightfold, the result by
+# only 10 %, because the factor $1 - 1/\varepsilon_r$ is already 0.90 at 10: any polar solvent screens
+# the charge almost completely. The radius decides. OH⁻ needs 1.57 Å, about the size of the oxygen atom
+# that carries the charge, but this is a fitted number: with the crystal radius the result is
+# 81 kJ/mol too negative. The radius absorbs everything that the model leaves out, above all the strong
+# hydrogen bonds of the first solvation shell, and an error of 0.2 Å costs 50 to 65 kJ/mol.
+
+# %% [markdown]
+# ### A tautomer equilibrium
+#
+# 2-Hydroxypyridine (`Oc1ccccn1`) and 2-pyridone (`O=c1cccc[nH]1`) are nearly equal in free energy in
+# the gas phase; in water the pyridone dominates by about three orders of magnitude. Reproduce the
+# trend with GFN2-xTB and ALPB.
+
+# %% [markdown] answer: Notes: A tautomer equilibrium
+# **Start.** `tl.Reaction("OH -> NH", ...)`, with the two tautomers once in the gas phase and once
+# with `solvent="water"`, as in the function `G_alpb` of the first notes.
+#
+# **Result.** $\Delta_\mathrm{r}G = 4.6$ kJ/mol in the gas phase ($K = 0.15$) and $-1.0$ kJ/mol in
+# water ($K = 1.5$).
+#
+# **Explanation.** The continuum shifts the equilibrium towards the pyridone by 5.6 kJ/mol, the right
+# direction. Three orders of magnitude need about $-17$ kJ/mol. The pyridone has the larger dipole
+# moment, which the continuum rewards, and it forms hydrogen bonds with water through its N–H and
+# C=O groups; these the continuum describes only on average.

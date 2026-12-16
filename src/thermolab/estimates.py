@@ -3,7 +3,8 @@
 ``estimate("rotation barrier of ethane", my_estimate, barrier, "kJ/mol")`` compares an
 estimate with the calculated value. Three points for an estimate within the
 tolerance (default: 10 % of the value), two within twice, one within four times
-the tolerance. The first estimate counts; running the cell again does not change it.
+the tolerance. The first estimate counts; running the cell again does not change it. If the result
+changes because a mistake in the cell was corrected, the first estimate is counted again.
 The estimates are stored next to the error budget.
 """
 
@@ -32,6 +33,15 @@ def points(estimate: float, value: float, tolerance: float) -> int:
     return 3 if distance <= 1 else 2 if distance <= 2 else 1 if distance <= 4 else 0
 
 
+def _rule(tolerance: float | None, unit: str) -> str:
+    """How the points are given, in words."""
+    if tolerance is None:
+        one, two, four = "10 %", "20 %", "40 %"
+    else:
+        one, two, four = (f"{n * tolerance:g}{unit}" for n in (1, 2, 4))
+    return f"3 points within {one} of the result, 2 within {two}, 1 within {four}"
+
+
 def estimate(name: str, estimate, value: float, unit: str = "", tolerance: float | None = None):
     """Compare your estimate with the calculated value and count the points.
 
@@ -39,10 +49,12 @@ def estimate(name: str, estimate, value: float, unit: str = "", tolerance: float
     """
     if estimate is None or estimate is ...:
         print("Write your estimate in place of None, then run the cell again.")
+        print(f"Points: {_rule(tolerance, f' {unit}' if unit else '')}.")
         return
     if not isinstance(estimate, numbers.Real) or isinstance(estimate, bool):
         raise InvalidInput(f"An estimate is one number, such as 12.5; got {estimate!r}.")
     value = float(value)
+    rule = _rule(tolerance, f" {unit}" if unit else "")
     tolerance = tolerance or 0.1 * abs(value) or 1.0
     entries = _load()
     known = name in entries
@@ -55,6 +67,10 @@ def estimate(name: str, estimate, value: float, unit: str = "", tolerance: float
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(entries, indent=1, ensure_ascii=False))
     entry = entries[name]
+    if not math.isclose(entry["value"], value, rel_tol=1e-3):
+        # the calculation was corrected since: count the first estimate against the new result
+        entry["value"], entry["points"] = value, points(entry["estimate"], value, tolerance)
+        _path().write_text(json.dumps(entries, indent=1, ensure_ascii=False))
     digits = max(0, 2 - math.floor(math.log10(abs(value)))) if value else 1
     digits = min(digits, 3)
     unit = f" {unit}" if unit else ""
@@ -65,6 +81,7 @@ def estimate(name: str, estimate, value: float, unit: str = "", tolerance: float
         score += f" (your first estimate, {entry['estimate']:g}{unit}, counts)"
     total = sum(e["points"] for e in entries.values())
     print(f"{score}; total so far: {total} of {3 * len(entries)}")
+    print(f"({rule})")
 
 
 def estimates():

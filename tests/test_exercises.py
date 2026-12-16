@@ -328,13 +328,19 @@ def test_notes_for_dictionaries_and_conditions(shell, capsys):
 def test_first_estimate_counts(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("THERMOLAB_BUDGET", str(tmp_path / "budget.json"))
     tl.estimate("barrier", None, 12.0, "kJ/mol")
-    assert "in place of None" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "in place of None" in out and "3 points within 10 % of the result" in out
+    assert "12" not in out  # nothing revealed
+    tl.estimate("barrier", None, 12.0, "kJ/mol", tolerance=8)
+    assert "within 8 kJ/mol of the result, 2 within 16 kJ/mol" in capsys.readouterr().out
     assert tl.estimates().empty
     tl.estimate("barrier", 10, 12.0, "kJ/mol")
     assert "result 12 kJ/mol, your estimate 10 kJ/mol" in capsys.readouterr().out
     tl.estimate("barrier", 12.0, 12.0, "kJ/mol")
     out = capsys.readouterr().out
     assert "your first estimate, 10 kJ/mol, counts" in out and "2 of 3" in out
+    tl.estimate("barrier", 12.0, 10.0, "kJ/mol")  # the calculation was corrected
+    assert "3 of 3" in capsys.readouterr().out
 
 
 def test_sliders_replace_the_picture_in_place(shell, capsys):

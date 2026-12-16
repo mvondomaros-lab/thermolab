@@ -4,10 +4,10 @@
 # *If something breaks: Kernel → Restart Kernel and Run up to Selected Cell (see
 # "If something breaks" in [Part 0](00_start.ipynb)).*
 #
-# **Goal.** In Part 6 the continuum under-solvated small ions by 30 to 90 kJ/mol. Here the
-# first solvation shell becomes part of the molecule: the ion and a few water molecules
-# are calculated together, in the continuum. How many water molecules does an ion need?
-# After this part you can
+# **Goal.** In Part 6 the continuum gave solvation free energies of small ions that were too
+# weak by 30 to 90 kJ/mol. Here the first solvation shell becomes part of the molecule: the
+# ion and a few water molecules are calculated together, in the continuum. How many water
+# molecules does an ion need? After this part you can
 #
 # - build a microsolvated ion and embed it in a continuum,
 # - account for the solvent molecules that a reaction takes from the liquid,
@@ -25,7 +25,7 @@ import numpy as np
 
 import thermolab as tl
 from thermolab import viz
-from thermolab.constants import HARTREE_KJ_PER_MOL, K_B, N_A
+from thermolab.constants import K_B, N_A
 
 T = 298.15  # K
 
@@ -50,50 +50,59 @@ viz.view(h3o_cluster)
 #
 # $$\mathrm{(2+2n)\,H_2O \rightleftharpoons H_3O^+(H_2O)_n + OH^-(H_2O)_n}.$$
 #
-# Each species is put at 1 mol/L with the cycle of Part 6. `G_solution` does this; `vib`
-# chooses the vibrational model, by default the quasi-RRHO model of Part 3, because the
-# clusters have soft modes. Now $2 + 2n$ molecules become two, so the shift of 7.96 kJ/mol
-# no longer cancels.
+# Two of the water molecules on the left react; the other $2n$ only move into the clusters.
+# Two corrections put the calculated free energies on the scale of the measured 99.8 kJ/mol.
+#
+# **1. Every species at 1 mol/L.** The calculation gives $G$ at 1 bar; the shift of Part 6,
+# 7.96 kJ/mol, converts it to 1 mol/L. The function `G_solution` below adds it. Now $2 + 2n$
+# molecules become two, so the shifts no longer cancel. The vibrations are evaluated with the
+# quasi-RRHO model of Part 3, because the clusters have soft modes.
+#
+# **2. The $2n$ extra water molecules come from the liquid.** The measured value refers the
+# two reacting water molecules to 1 mol/L, like the ions. The $2n$ others are taken from
+# liquid water, where the concentration of water is 55.3 mol/L. The free energy of a
+# dissolved species rises with its concentration, so a mole of water in the liquid has a free
+# energy higher by $N k_\mathrm{B}T\ln 55.3$ than at 1 mol/L.
 
 # %%
 shift = tl.standard_state_shift()  # 1 bar -> 1 mol/L
 
 
-def G_solution(result, vib="grimme"):
+def G_solution(result):
     """G in kJ/mol of one species at 1 mol/L in water."""
-    return tl.thermochemistry(result, vib=vib).G + shift
+    return tl.thermochemistry(result, vib="grimme").G + shift
 
 
 water = tl.optfreq(tl.Molecule.from_smiles("O", name="H2O"), solvent="water")
 
 # %% [markdown]
-# One more correction is needed. The measured 99.8 kJ/mol refers the two reacting water
-# molecules to 1 mol/L, like the ions. The $2n$ water molecules in the clusters, however,
-# are taken from the liquid, where water is at 55.3 mol/L. At the higher concentration a
-# molecule has the higher free energy, by $N k_\mathrm{B}T\ln 55.3$ per mole: taking it from
-# the liquid is cheaper by this amount than taking it from a solution at 1 mol/L.
-#
-# $$\Delta_\mathrm{r}G = G_\text{products} - G_\text{reactants} - 2n\,N k_\mathrm{B}T\ln 55.3$$
-#
 # ### Exercise: The reaction with explicit water
 #
-# Compute the correction per water molecule in kJ/mol, and complete the function: the free
-# energy of the $2 + 2n$ water molecules of the reactants, and $\Delta_\mathrm{r}G$.
+# How much does one water molecule per ion change $\Delta_\mathrm{r}G$? For $n = 1$ the reaction is
+#
+# $$\mathrm{4\,H_2O \rightleftharpoons H_3O^+(H_2O) + OH^-(H_2O)} :$$
+#
+# two of the four water molecules react, two come from the liquid. The function `autoprotolysis(n)`
+# does this for any $n$; the clusters and `G_products` are given. Complete
+#
+# 1. `liquid`: the extra free energy of one mole of water in the liquid, $N k_\mathrm{B}T\ln 55.3$, in kJ/mol;
+# 2. `G_reactants`: $2 + 2n$ water molecules, each `G_solution(water)`, plus `liquid` for each of the $2n$ molecules from the liquid;
+# 3. `dG`: products minus reactants.
 
 # %%
-# HINT: $N k_\mathrm{B} T$ for one mole is `N_A * K_B * T` in J/mol; multiply by `np.log(55.3)` and divide by 1000.
+# HINT: $N k_\mathrm{B} T$ for one mole is `N_A * K_B * T` in J/mol. The natural logarithm is `np.log`; divide by 1000 for kJ/mol.
 liquid = N_A * K_B * T * np.log(55.3) / 1000  # BLANK
 
 
-def autoprotolysis(n, vib="grimme"):
+def autoprotolysis(n):
     """ΔG in kJ/mol of (2 + 2n) H2O -> H3O+(H2O)n + OH-(H2O)n in water."""
     cation = tl.microsolvate(h3o, n, solvent="water")
     anion = tl.microsolvate(oh, n, solvent="water")
-    G_products = G_solution(cation, vib) + G_solution(anion, vib)
-    # HINT: The reactants are $2 + 2n$ water molecules, each with the free energy `G_solution(water, vib)`.
-    # HINT: $\Delta G$ is products minus reactants, minus $2n$ times `liquid` (the formula above the exercise).
-    G_reactants = (2 + 2 * n) * G_solution(water, vib)  # BLANK
-    dG = G_products - G_reactants - 2 * n * liquid  # BLANK
+    G_products = G_solution(cation) + G_solution(anion)
+    # HINT: The number of water molecules times the free energy of one, `(2 + 2 * n) * G_solution(water)`, and then the extra free energy of those from the liquid.
+    # HINT: The second term is `2 * n * liquid`, with a plus sign: water in the liquid lies higher than at 1 mol/L. If $\Delta G$ for one water per ion is 210 kJ/mol, the sign is wrong.
+    G_reactants = (2 + 2 * n) * G_solution(water) + 2 * n * liquid  # BLANK
+    dG = G_products - G_reactants  # BLANK
     return dG
 
 
@@ -106,23 +115,49 @@ print(f"one water per ion:    ΔG = {autoprotolysis(1):.1f} kJ/mol, measured 99.
 #
 # ## How many water molecules?
 #
-# The next cell calculates $\Delta_\mathrm{r}G$ for 0 to 6 water molecules per ion; it takes
-# about a minute on the hub. The first new line applies your function to each
-# $n = 0, 1, \ldots, 6$ and collects the results in an array; `np.argmin` gives the position
-# of the smallest one. With how many water molecules per ion will $\Delta_\mathrm{r}G$ come
-# closest to the measured 99.8 kJ/mol?
+# Do more water molecules always help? Think of the hydrogen bonds that each ion can form, and where
+# further water molecules would have to go.
+#
+# **With how many water molecules per ion, $n$ from 0 to 6, will $\Delta_\mathrm{r}G$ come
+# closest to the measured 99.8 kJ/mol?** Write a whole number in place of `None`.
+#
+# The cell applies your function to each $n = 0, 1, \ldots, 6$ and collects the results in an
+# array. It takes about a minute on the hub: as long as `[*]` stands to the left of the cell,
+# it is running. Start it and read *Under the hood* below meanwhile.
 
 # %%
-dG_explicit = np.array([autoprotolysis(n) for n in range(7)])
-closest = int(np.argmin(dG_explicit))
-
 my_estimate = None  # water molecules per ion
+
+dG_explicit = np.array([autoprotolysis(n) for n in range(7)])
+closest = int(np.argmin(np.abs(dG_explicit - 99.8)))  # position of the value closest to 99.8
 tl.estimate("water molecules per ion closest to the measurement", my_estimate, closest, tolerance=0.5)
 
+# %% [markdown] answer: Under the hood: what tl.microsolvate does
+# ThermoLab uses xtb in two stages. Take H₃O⁺ with one water molecule. After a gas-phase optimisation
+# of the ion and of the water molecule, the first stage places a water molecule
+# 32 times at random around the ion and optimises each placement in the gas phase; for each one
+# the command is
+#
+# ```
+# xtb start.xyz --opt normal --gfn 2 --chrg 1 --uhf 0
+# ```
+#
+# `--chrg 1` is the charge of the cluster, `--uhf 0` the number of unpaired electrons. The
+# lowest of the 32 structures is kept, and the next water molecule is placed around it. The final
+# cluster is optimised in the continuum and its Hessian computed:
+#
+# ```
+# xtb cluster.xyz --ohess tight --gfn 2 --chrg 1 --uhf 0 --alpb water
+# ```
+#
+# If this ends at a saddle point, ThermoLab steps along the imaginary mode and optimises again
+# (`tl.to_minimum`, Part 8). The result is one low-lying cluster from a limited search, not a
+# proof that no lower one exists.
+
 # %% [markdown]
-# If a warning about an imaginary mode appears: an outer water molecule of one cluster turns
-# almost freely, and its mode is left out (Part 8). You do not need to understand the code
-# of the next cell.
+# The next cell draws $\Delta_\mathrm{r}G$ against $n$. You do not need to understand its code. (If
+# a warning about a small imaginary mode appeared above: it changes $\Delta_\mathrm{r}G$ by about
+# 1 kJ/mol here. Part 8 returns to such modes.)
 
 # %%
 fig, ax = plt.subplots(figsize=(5.5, 3.4), layout="constrained")
@@ -134,11 +169,15 @@ ax.set_ylabel(r"$\Delta_\mathrm{r}G$ / kJ mol$^{-1}$")
 ax.legend(frameon=False);
 
 # %% [markdown]
-# Three water molecules bring $\Delta_\mathrm{r}G$ down from 242 to 142 kJ/mol. After that it
-# rises again, to 213 kJ/mol with six. A converged result would stop changing; this one
-# does not even settle.
-#
-# Browse the clusters; you do not need to understand the code.
+# **Question.** A converged result stops changing when more water molecules are added. Has this
+# one converged?
+
+# %% [markdown] answer
+# No. Three water molecules per ion bring $\Delta_\mathrm{r}G$ down from 242 to 142 kJ/mol. After
+# that it rises again, to 213 kJ/mol with six. The series does not even settle.
+
+# %% [markdown]
+# Browse the clusters; you do not need to understand the code. Dashed lines are hydrogen bonds.
 
 # %%
 @viz.sliders(ion=["H3O+", "OH-"], n=(0, 6))
@@ -148,21 +187,20 @@ def show_cluster(ion="H3O+", n=4):
     viz.view(cluster)
 
 # %% [markdown]
-# **Question.** Where do the fourth to sixth water molecules sit?
+# **Question.** How many water molecules bind directly to each ion, and where do the others sit?
 
 # %% [markdown] answer
-# In the second shell. The first three molecules bind directly to the ion: each O–H bond of
-# H₃O⁺ donates a hydrogen bond, and OH⁻ accepts three. Their O···O distance is 2.6 Å,
-# shorter than the 2.8 Å in liquid water, because the charge makes these hydrogen bonds
-# strong. Further molecules bind to the first shell, about 4 to 6 Å from the oxygen atom of the
-# ion; only OH⁻ takes a fourth close neighbour (2.7 to 2.9 Å, from five molecules on).
+# Three bind directly: each O–H bond of H₃O⁺ donates a hydrogen bond, and OH⁻ accepts three. Their
+# O···O distance is 2.6 Å, shorter than the 2.8 Å in liquid water, because the charge makes these
+# hydrogen bonds strong. The fourth to sixth molecules bind to the first shell, 3.5 to 6 Å
+# from the oxygen atom of the ion; only OH⁻ takes a fourth close neighbour (2.7 to 2.9 Å, from
+# five molecules on).
 
 # %% [markdown]
-# ## Why does $\Delta_\mathrm{r}G$ rise?
+# ## A control experiment
 #
-# From three to six water molecules per ion, every added molecule costs about 12 kJ/mol. Is
-# this the fault of the ions? A control experiment tells: do the same without an ion. Take
-# one water molecule in water and surround it with $n$ more:
+# Is the behaviour of the series the fault of the ions? A control experiment tells: do the same
+# without an ion. Take one water molecule in water and surround it with $n$ more from the liquid:
 #
 # $$\mathrm{H_2O} + n\,\mathrm{H_2O(liquid)} \rightarrow \mathrm{H_2O(H_2O)_n} .$$
 #
@@ -175,8 +213,10 @@ def show_cluster(ion="H3O+", n=4):
 # %% [markdown]
 # ### Exercise: The control experiment
 #
-# Complete the function `control` for the reaction above. It works like `autoprotolysis`, with
-# one cluster and $n$ molecules from the liquid.
+# Complete the function `control` for the reaction above. It follows `autoprotolysis`, with one
+# cluster as the product and $1 + n$ water molecules as the reactants, $n$ of them from the
+# liquid. The last line applies it to $n = 0$ to 6 and takes about half a minute on the hub
+# (`[*]`).
 
 # %%
 h2o = tl.Molecule.from_smiles("O", name="H2O")
@@ -185,9 +225,10 @@ h2o = tl.Molecule.from_smiles("O", name="H2O")
 def control(n):
     """ΔG in kJ/mol of H2O + n H2O(liquid) -> H2O(H2O)n in water."""
     cluster = tl.microsolvate(h2o, n, solvent="water")
-    # HINT: The reactants are $1 + n$ water molecules, each with the free energy `G_solution(water)`.
-    # HINT: Product minus reactants, minus $n$ times `liquid`: `G_solution(cluster) - (1 + n) * G_solution(water) - n * liquid`.
-    dG = G_solution(cluster) - (1 + n) * G_solution(water) - n * liquid  # BLANK
+    # HINT: As in `autoprotolysis`, with $1 + n$ water molecules instead of $2 + 2n$, and $n$ of them from the liquid.
+    # HINT: The product is the cluster: `G_solution(cluster)`, minus the reactants.
+    G_reactants = (1 + n) * G_solution(water) + n * liquid  # BLANK
+    dG = G_solution(cluster) - G_reactants  # BLANK
     return dG
 
 
@@ -198,59 +239,54 @@ print("control ΔG / kJ/mol:", np.round(dG_control))
 # **Question.** Are the ions to blame?
 
 # %% [markdown] answer
-# No. Without any ion, each added water molecule costs about 11 kJ/mol as well. The culprit is
+# No. Without any ion, each added water molecule costs about 11 kJ/mol, as in the first series from
+# three to six water molecules. The culprit is
 # the description of water itself. A large part of it is the continuum: ALPB gives −38.0 kJ/mol
-# for the solvation of one water molecule (Part 6), measured are −26.4. A molecule that leaves
-# the continuum for a cluster loses some of this unearned stabilisation.
+# for the solvation free energy of one water molecule (Part 6), measured are −26.4 kJ/mol. A
+# molecule that moves from the continuum into a cluster has less surface in contact with the
+# continuum and loses part of this excess of 11.6 kJ/mol.
 
 # %% [markdown]
-# ## The repair
+# ## Equal surroundings
 #
-# You know the trick from Part 6: let the error cancel. If the two reacting water molecules
-# get the same environment as the ions, the same number of explicit molecules stands on both
-# sides:
+# The control reaction measures what it costs in this model to move water molecules from the
+# continuum into a cluster. If the two reacting water molecules get the same surroundings as
+# the ions, this cost stands on both sides of the reaction:
 #
 # $$\mathrm{2\,H_2O(H_2O)_n \rightleftharpoons H_3O^+(H_2O)_n + OH^-(H_2O)_n}$$
 #
 # ### Exercise: Equal surroundings
 #
-# This reaction is the first one minus twice the control reaction. Compute its
-# $\Delta_\mathrm{r}G$ for all $n$ in one line from `dG_explicit` and `dG_control`; arithmetic with
-# arrays acts on each element.
+# Does the series converge when both sides have the same number of explicit water molecules?
+# You need no new calculation: the new reaction is a sum of two you have computed.
+#
+# $$\begin{aligned}
+# 2\,\mathrm{H_2O(H_2O)_n} &\rightarrow 2\,\mathrm{H_2O} + 2n\,\mathrm{H_2O(liquid)} && \text{the control reaction, backwards and twice}\\
+# 2\,\mathrm{H_2O} + 2n\,\mathrm{H_2O(liquid)} &\rightarrow \mathrm{H_3O^+(H_2O)_n + OH^-(H_2O)_n} && \text{the first reaction}
+# \end{aligned}$$
+#
+# Free energies add like the reactions. Compute $\Delta_\mathrm{r}G$ of the new reaction for all
+# $n$ in one line from `dG_explicit` and `dG_control`; arithmetic with arrays acts on each element.
 
 # %%
-# HINT: "Minus twice the control reaction" holds for the free energies as well.
+# HINT: A reaction run backwards has $-\Delta_\mathrm{r}G$; twice the reaction has twice its $\Delta_\mathrm{r}G$.
 # HINT: The line starts with `dG_explicit - 2 *`.
 dG_equal = dG_explicit - 2 * dG_control  # BLANK
 
 print("equal surroundings, ΔG / kJ/mol:", np.round(dG_equal))
 
 # %% [markdown]
-# The next cell draws both series, and for comparison the first reaction with density
-# functional theory (B3LYP-D4/def2-TZVPD in C-PCM, reference data for up to three water
-# molecules per ion). You do not need to understand the code.
+# The next cell draws both series. You do not need to understand the code.
 
 # %%
-LEVEL = "b3lyp-d4/def2-tzvpd"
-cations = ["hydronium", "hydronium with 1 water", "hydronium with 2 waters", "hydronium with 3 waters"]
-anions = ["hydroxide", "hydroxide with 1 water", "hydroxide with 2 waters", "hydroxide with 3 waters"]
-G_water_dft = G_solution(tl.reference.load("water", LEVEL, solvent="water"))
-dG_dft = []
-for n in range(4):
-    G_products = G_solution(tl.reference.load(cations[n], LEVEL, solvent="water")) + G_solution(
-        tl.reference.load(anions[n], LEVEL, solvent="water")
-    )
-    dG_dft.append(G_products - (2 + 2 * n) * G_water_dft - 2 * n * liquid)
-
 fig, ax = plt.subplots(figsize=(5.5, 3.4), layout="constrained")
-ax.plot(range(7), dG_explicit, "o-", color="0.7", label="GFN2-xTB / ALPB, water from the liquid")
-ax.plot(range(7), dG_equal, "o-", label="GFN2-xTB / ALPB, equal surroundings")
-ax.plot(range(4), dG_dft, "s-", label="B3LYP-D4 / C-PCM, water from the liquid")
+ax.plot(range(7), dG_explicit, "o-", color="0.7", label="water from the liquid")
+ax.plot(range(7), dG_equal, "o-", label="equal surroundings")
 ax.axhline(99.8, color="0.4", ls="--", lw=0.8, label="measured")
 ax.set_ylim(0, 300)
 ax.set_xlabel("water molecules per ion, n")
 ax.set_ylabel(r"$\Delta_\mathrm{r}G$ / kJ mol$^{-1}$")
-ax.legend(frameon=False, fontsize=8);
+ax.legend(frameon=False);
 
 # %% [markdown]
 # With equal surroundings the rise is gone. The result falls from 242 to 85 kJ/mol with the first
@@ -289,14 +325,98 @@ tl.budget.plot();
 # %% [markdown]
 # ## Going further (open)
 #
-# - **Explicit water for the p$K_\mathrm{a}$.** Microsolvate acetate and acetic acid (three waters each) and recompute the direct p$K_\mathrm{a}$ of Part 6 with H₃O⁺(H₂O)₃ as the product and GFN2-xTB/ALPB throughout. Do not forget the correction for the water molecules.
-# - **Another ion.** Microsolvate ammonium (`[NH4+]`) or chloride (`[Cl-]`) and follow $G$ per added water. For which ion does the first shell matter least, and why?
-# - **Another continuum.** A second continuum model of xtb, CPCM-X, gives single-point energies: `tl.singlepoint(result.molecule, solvent="cpcmx:water")`. Repeat both series with it. Does $\Delta_\mathrm{r}G$ still rise after three water molecules?
+# The questions are independent of each other. Below each one, *Notes* contain a first line of code,
+# the result and its explanation.
+#
+# ### Explicit water for the p$K_\mathrm{a}$
+#
+# The direct route of Part 6, $\mathrm{HA + H_2O \rightarrow A^- + H_3O^+}$, failed because the
+# continuum describes the ions poorly. Give acetic acid, acetate and H₃O⁺ three water molecules
+# each and compute the p$K_\mathrm{a}$ with GFN2-xTB/ALPB throughout. Which water molecules come
+# from the liquid? Compare with the bare molecules and with the measured 4.76.
 
-# %% [markdown] answer: Notes on these questions
-# p$K_\mathrm{a}$: the direct route improves by many units, because both ions now carry their
-# first shell; cluster structures and soft modes limit the accuracy. Other ions: large ions with spread-out
-# charge, such as chloride, gain least. With
-# CPCM-X, whose error for a single water molecule is smaller (6 kJ/mol) and has the opposite
-# sign, the first series hardly rises: it stays between 80 and 93 kJ/mol from one water
-# molecule on. With equal surroundings both models level off near 70 kJ/mol.
+# %% [markdown] answer: Notes: Explicit water for the pKa
+# **Start.** `acid = tl.microsolvate(tl.Molecule.from_smiles("CC(=O)O"), 3, solvent="water")`, the
+# same for acetate (`CC(=O)[O-]`) and H₃O⁺. The reaction is
+# $\mathrm{HA(H_2O)_3 + 4\,H_2O \rightarrow A^-(H_2O)_3 + H_3O^+(H_2O)_3}$: one of the four water
+# molecules reacts, three come from the liquid. Then
+#
+# ```python
+# dG = G_solution(base) + G_solution(h3o_3) - G_solution(acid) - 4 * G_solution(water) - 3 * liquid
+# pKa = dG / tl.decade() - np.log10(55.3)
+# ```
+#
+# The last term refers the reacting water molecule to the pure liquid, as in Part 6.
+#
+# **Result.**
+#
+# | | $\Delta_\mathrm{r}G$ / kJ/mol | p$K_\mathrm{a}$ |
+# |---|---|---|
+# | bare molecules | 84.9 | 13.1 |
+# | three water molecules each | 38.4 | 5.0 |
+# | measured | | 4.76 |
+#
+# **Explanation.** Both ions now carry their first shell, and the error of 8 p$K$ units almost
+# vanishes. Part of the agreement is luck: each cluster is a single structure from a limited
+# search, H₃O⁺(H₂O)₃ has a mode of only 7 cm⁻¹, and the series for autoprotolysis showed how
+# much a result can still move with the number of water molecules.
+
+# %% [markdown]
+# ### Another ion
+#
+# Does every ion need its first shell? Add one water molecule from the liquid at a time,
+# $\mathrm{X(H_2O)_{n-1} + H_2O(liquid) \rightarrow X(H_2O)_n}$, for $n = 1$ to 3, to ammonium
+# (`[NH4+]`) and to tetramethylammonium (`C[N+](C)(C)C`), and compare with H₃O⁺ and OH⁻. For which
+# ion does the first shell matter least, and why?
+
+# %% [markdown] answer: Notes: Another ion
+# **Start.** With `G = [G_solution(tl.microsolvate(ion, n, solvent="water")) for n in range(4)]`, the
+# free energy of step $n$ is `G[n] - G[n - 1] - G_solution(water) - liquid`.
+#
+# **Result** in kJ/mol:
+#
+# | step | OH⁻ | H₃O⁺ | NH₄⁺ | N(CH₃)₄⁺ | H₂O (control) |
+# |---|---|---|---|---|---|
+# | 1st water | −43.7 | −28.1 | −24.5 | about −9 | +5.4 |
+# | 2nd water | −6.9 | −11.1 | −11.4 | −4 to +4 | +14.7 |
+# | 3rd water | −1.6 | −8.6 | −5.5 | +3 to +16 | +8.2 |
+#
+# **Explanation.** The gain from an explicit water molecule is largest where the charge sits on
+# one small atom that forms strong hydrogen bonds: OH⁻, then H₃O⁺ and NH₄⁺. Tetramethylammonium has
+# no N–H bond to donate a hydrogen bond, and its charge is spread over a large ion; the
+# continuum describes it well, and from the second water molecule on the steps cost a few kJ/mol,
+# as in the control.
+
+# %% [markdown]
+# ### Another continuum
+#
+# A second continuum model of xtb, CPCM-X, gives single-point energies:
+# `tl.singlepoint(result.molecule, solvent="cpcmx:water")`. Repeat both series and the control
+# with CPCM-X energies at the ALPB structures. Does $\Delta_\mathrm{r}G$ still rise after three
+# water molecules?
+
+# %% [markdown] answer: Notes: Another continuum
+# **Start.** The option `energy=` of `tl.thermochemistry` (Part 2) replaces the electronic energy:
+#
+# ```python
+# def G_cpcmx(result):
+#     energy = tl.singlepoint(result.molecule, solvent="cpcmx:water").energy
+#     return tl.thermochemistry(result, vib="grimme", energy=energy).G + shift
+# ```
+#
+# Then follow `autoprotolysis` and `control` with `G_cpcmx` in place of `G_solution`.
+#
+# **Result** in kJ/mol:
+#
+# | $n$ | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+# |---|---|---|---|---|---|---|---|
+# | water from the liquid | 174 | 88 | 85 | 80 | 88 | 93 | 90 |
+# | control | 0 | −2 | 5 | 2 | 8 | 13 | 11 |
+# | equal surroundings | 174 | 93 | 75 | 76 | 72 | 66 | 69 |
+#
+# **Explanation.** CPCM-X gives −20.4 kJ/mol for the solvation free energy of one water molecule:
+# 6 kJ/mol too weak, where ALPB is 11.6 kJ/mol too strong. Moving water molecules into a cluster
+# therefore costs much less, the control stays near zero for the first shell, and the first
+# series hardly rises: from one water molecule on it stays between 80 and 93 kJ/mol. With equal
+# surroundings both continuum models level off near 70 kJ/mol, about 30 kJ/mol below the
+# measurement: the remaining error lies elsewhere than in the continuum for water.

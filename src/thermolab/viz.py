@@ -40,13 +40,32 @@ def _molecule(source):
 # ------------------------------------------------------------------ structures
 
 
+def hydrogen_bonds(source, longest: float = 2.4) -> list[tuple[int, int]]:
+    """Pairs (hydrogen atom, acceptor) of the hydrogen bonds X-H...Y with X and Y = N or O.
+
+    Criteria: H...Y shorter than ``longest`` (Angstrom) and an angle X-H...Y above 100 degrees.
+    """
+    molecule = _molecule(source)
+    coords = np.asarray(molecule.coords)
+    polar = [i for i, s in enumerate(molecule.symbols) if s in ("N", "O")]
+    found = []
+    for h in (i for i, s in enumerate(molecule.symbols) if s in ("H", "D", "T")):
+        distance = {i: float(np.linalg.norm(coords[i] - coords[h])) for i in polar}
+        for donor in (i for i in polar if distance[i] < 1.25):
+            for y in (i for i in polar if i != donor and 1.25 <= distance[i] < longest):
+                cosine = (coords[donor] - coords[h]) @ (coords[y] - coords[h])
+                if cosine / (distance[donor] * distance[y]) < np.cos(np.radians(100)):
+                    found.append((h, y))
+    return found
+
+
 def view(
     source, mode: int | None = None, amplitude: float = 0.6, width: int = 420, height: int = 320
 ):
     """Interactive 3D view of a molecule or calculation result.
 
     With ``mode`` (0-based index into the result's frequencies) the normal mode
-    is animated.
+    is animated. Without it, hydrogen bonds are drawn as dashed lines.
     """
     import py3Dmol
 
@@ -68,6 +87,12 @@ def view(
         )
         viewer.animate({"loop": "backAndForth", "interval": 40})
     viewer.setStyle({"stick": {"radius": 0.13}, "sphere": {"scale": 0.25}})
+    if mode is None:
+        for hydrogen, acceptor in hydrogen_bonds(molecule):
+            ends = [dict(zip("xyz", map(float, molecule.coords[i]))) for i in (hydrogen, acceptor)]
+            viewer.addCylinder(
+                {"start": ends[0], "end": ends[1], "radius": 0.05, "color": "gray", "dashed": True}
+            )
     viewer.zoomTo()
     viewer.show()
 

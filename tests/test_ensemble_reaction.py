@@ -114,3 +114,34 @@ def test_readable_input_errors():
         tl.reference.load("water") - tl.reference.load("water")
     with pytest.raises(TypeError, match=r"\.S"):
         thermo.free_rotor(5e-47, T0, sigma=3) * 6e23
+
+
+def test_huge_equilibrium_constant_is_infinite():
+    """A forgotten factor 1000 gives T = 1 K: K is inf, no OverflowError."""
+    assert tl.factor_in_K(-2000.0, T=1.0) == float("inf")
+
+
+def test_unbalanced_reaction_is_reported():
+    water = SimpleNamespace(H=0.0, S=0.0, G=0.0, molecule=tl.Molecule.from_smiles("O"))
+    hydrogen = SimpleNamespace(H=0.0, S=0.0, G=0.0, molecule=tl.Molecule.from_smiles("[HH]"))
+    oxygen = SimpleNamespace(H=0.0, S=0.0, G=0.0, molecule=tl.Molecule.from_smiles("O=O"))
+    species = {"H2O": water, "H2": hydrogen, "O2": oxygen}
+    assert tl.Reaction("2 H2 + O2 -> 2 H2O", species).dG == 0
+    with pytest.raises(Exception, match="not balanced: O differs"):
+        tl.Reaction("H2 + O2 -> H2O", species)
+    with pytest.raises(Exception, match="equation first"):
+        tl.Reaction(species, "H2 + O2 -> H2O")
+
+
+def test_hydrogen_bonds_of_a_water_dimer():
+    coords = [
+        [0, 0, 0],
+        [0.96, 0, 0],
+        [-0.24, 0.93, 0],
+        [2.9, 0, 0],
+        [3.3, 0.6, 0.6],
+        [3.3, 0.6, -0.6],
+    ]
+    dimer = tl.Molecule(["O", "H", "H", "O", "H", "H"], coords)
+    assert tl.viz.hydrogen_bonds(dimer) == [(1, 3)]
+    assert tl.viz.hydrogen_bonds(tl.Molecule.from_smiles("O")) == []

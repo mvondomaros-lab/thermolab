@@ -55,6 +55,27 @@ def test_isotope_shifts_frequencies():
     assert hessian_result.frequencies.max() < 0.75 * water.frequencies.max()
 
 
+def test_single_atom():
+    chloride = tl.optfreq(tl.Molecule.from_smiles("[Cl-]", name="chloride"))
+    assert len(chloride.frequencies) == 0
+    assert tl.optimize(chloride).energy == pytest.approx(chloride.energy)
+    thermo = tl.thermochemistry(chloride)
+    assert thermo.ZPE == 0 and thermo.S == pytest.approx(153.4, abs=0.2)
+    assert tl.microsolvate(chloride, 1, solvent="water").molecule.natoms == 4
+
+
+def test_almost_linear_molecule_counts_as_linear():
+    """HCN optimised with DFT ends at 179.989 degrees: 4 modes, as Molecule.shape expects."""
+    molecule = tl.Molecule(
+        ["C", "N", "H"], [[0.0, 0.0, 0.0], [1.157, 0.0, 0.0], [-1.0790, 2.1e-4, 0.0]]
+    )
+    assert molecule.shape == "linear"
+    nu, modes, _ = harmonic_analysis(np.eye(9), molecule.masses, molecule.coords)
+    assert len(nu) == 4 and modes.shape == (4, 3, 3)
+    bent = [[0.0, 0.0, 0.0], [1.157, 0.0, 0.0], [-1.0, 0.1, 0.0]]
+    assert len(harmonic_analysis(np.eye(9), molecule.masses, bent)[0]) == 3
+
+
 def test_harmonic_analysis_of_a_diatomic():
     # k = 1 Eh/Bohr^2 along z between two atoms of mass 1 u and 3 u.
     k = 1.0

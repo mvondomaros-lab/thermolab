@@ -42,11 +42,11 @@ print(f"T times the error: {T * (toluene_harmonic.S - 321) / 1000:.1f} kJ/mol")
 #
 # ### Exercise: Suspects
 #
-# Translation and rotation need only mass and geometry, which GFN2-xTB gives well. Two suspects
-# remain.
+# Which part of the model causes the error? Translation and rotation need only mass and geometry,
+# which GFN2-xTB gives well. Test the two remaining suspects:
 #
-# - **The symmetry number.** The program found $\sigma = 1$. If the methyl group is regarded as a ball, the molecule has $\sigma = 2$. Compute $S$ with the option `sigma=2`.
-# - **The softest vibration.** Compute the harmonic entropy of the lowest mode with `thermo.oscillator_entropy` (Part 3), and compare it with a freely rotating methyl group, 15.1 J/(mol K).
+# 1. **The symmetry number.** The program found $\sigma = 1$. If the methyl group is regarded as a ball, the molecule has $\sigma = 2$. Compute $S$ with the option `sigma=2`.
+# 2. **The softest vibration.** Compute the harmonic entropy of the lowest mode with `thermo.oscillator_entropy` (Part 3), and compare it with a freely rotating methyl group, 15.1 J/(mol K).
 
 # %%
 # HINT: The option is written as in Part 1: `tl.thermochemistry(toluene_result, sigma=2)`; its entropy is `.S`.
@@ -62,17 +62,16 @@ viz.view(toluene_result, mode=0)
 # **Question.** Which suspect explains the error?
 
 # %% [markdown] answer
-# The lowest mode: it carries 31 J/(mol K), twice as much as a methyl group could have even if it
-# rotated freely. The 3D view shows why: it is the methyl group turning against the ring, not a
-# vibration. The symmetry number removes only 6 of the 23 J/(mol K); it will come back as part of
-# the rotor model.
+# The lowest mode. It contributes 31 J/(mol K), twice as much as a freely rotating methyl group.
+# The 3D view shows the methyl group turning against the ring: a rotation about a bond, for which
+# the harmonic oscillator is a poor model. The symmetry number removes only 6 of the 23 J/(mol K);
+# it will come back as part of the rotor model.
 
 # %% [markdown]
-# A turning group needs a model of its own. Ethane, with a clear barrier, shows how to build it.
+# ## A simpler molecule: ethane
 #
-# ## Ethane: the barrier
-#
-# The softest mode of ethane is the torsion about the C–C bond, between the atoms 0 and 1. The
+# In ethane only one motion is soft: the two methyl groups turn against each other about the C–C bond,
+# between the atoms 0 and 1. This *torsion* is the mode with the lowest wavenumber. A rotor
 # model needs two things from the calculation: which mode is the torsion
 # (`rotor.torsion_mode`; an overlap of 1 means a pure rotation about the bond), and the moment of
 # inertia $I_r$ of the two halves turning against each other (`rotor.reduced_inertia`).
@@ -92,7 +91,10 @@ viz.view(ethane_result, mode=ethane_index)
 #
 # $$V(\varphi) = \frac{V_0}{2}\left(1-\cos 3\varphi\right)$$
 #
-# to the scan. Estimate the barrier $V_0$ first.
+# to the scan. **Estimate the barrier** $V_0$ in kJ/mol. Two facts help:
+#
+# - At the top of the barrier the two methyl groups are eclipsed: each C–H bond of one group faces a C–H bond of the other.
+# - Organic chemistry assigns about 4 kJ/mol to each such eclipsed pair of C–H bonds.
 
 # %%
 my_estimate = None  # kJ/mol
@@ -102,17 +104,42 @@ V0_ethane = viz.fit_barrier(angles, energies, fold=3)  # kJ/mol
 tl.estimate("rotation barrier of ethane", my_estimate, V0_ethane, "kJ/mol")
 
 # %% [markdown] answer: How to estimate it
-# At the top of the barrier the C–H bonds of the two halves are eclipsed. Organic chemistry
-# assigns about 4 kJ/mol to each eclipsed pair of C–H bonds, and ethane has three: 12 kJ/mol,
-# which is also the measured value.
+# Ethane has three eclipsed pairs: $3 \times 4 = 12$ kJ/mol, which is also the measured value.
+# GFN2-xTB gives 10.6 kJ/mol, about four times $k_\mathrm{B}T$.
+
+# %% [markdown] answer: Under the hood: the input of a relaxed scan
+# `tl.scan` writes the structure and a short input file, here for ethane:
+#
+# ```
+# $constrain
+#  force constant=1.0
+#  dihedral: 3,1,2,6,60.0
+# $scan
+#  1: 60.0,180.0,25
+# $end
+# ```
+#
+# and starts xtb with it:
+#
+# ```
+# xtb ethane.xyz --opt tight --input scan.inp --gfn 2
+# ```
+#
+# xtb counts atoms from 1, so the dihedral angle of the atoms 2, 0, 1, 5 becomes `3,1,2,6`; the
+# scan starts at its current value, 60°. `$constrain` holds this angle fixed, and `$scan` moves the
+# fixed value from 60° to 180° in 25 steps. At each step xtb optimises all other coordinates. It
+# writes the structures and energies to the file `xtbscan.log`; ThermoLab reads them and counts the
+# energies from the lowest point, in kJ/mol.
+
+# %% [markdown]
+# The picture shows the scan with the fitted potential, and the 3D view plays the structures of the
+# scan.
 
 # %%
 viz.torsion(angles, energies, barrier=V0_ethane, fold=3)
 viz.view_frames(structures)
 
 # %% [markdown]
-# The barrier is about four times $k_\mathrm{B}T$ (dashed line).
-#
 # ## Energy levels and entropy
 #
 # The levels of a rotor in this potential follow from the Schrödinger equation with the
@@ -128,8 +155,13 @@ viz.view_frames(structures)
 #
 # ### Exercise: Three models for one barrier
 #
-# Complete the lines for the hindered and the free rotor of ethane. You should get about 7.6 and
-# 12.1 J/(mol K).
+# How much entropy does the torsion of ethane contribute in each model? The cell computes the
+# oscillator from the curvature of the fitted potential at its minimum. Complete the lines for
+#
+# 1. the hindered rotor,
+# 2. the free rotor.
+#
+# Before you run the cell: which of the three models gives the most entropy, which the least?
 
 # %%
 barrier_J = V0_ethane * 1000 / N_A  # J per molecule
@@ -158,11 +190,11 @@ print(f"free rotor:     S = {S_free:.1f} J/(mol K)")
 # of this cell.
 #
 # **Find the barrier** at which the oscillator gives exactly as much entropy as the free rotor:
-# lower $V_0$ until the two printed values agree.
+# lower $V_0$ from 15 kJ/mol until the first line (oscillator) and the last line (free rotor) agree.
 
 # %%
 @viz.sliders(barrier=(0.1, 15.0, 0.1))
-def levels(barrier=10.6):
+def levels(barrier=15.0):
     barrier_J = barrier * 1000 / N_A
     nu = thermo.torsion_wavenumber(barrier_J, ethane_I_r, fold=3)
     print(f"oscillator ({nu:.0f} cm⁻¹): S = {thermo.oscillator_entropy(nu, T) * N_A:5.2f} J/(mol K)")
@@ -191,7 +223,7 @@ ethane_hindered = tl.thermochemistry(ethane_result, replace={ethane_index: ethan
 print(f"S = {ethane_hindered.S:.1f} J/(mol K), harmonic {tl.thermochemistry(ethane_result).S:.1f}, measured 229.2")
 
 # %% [markdown]
-# For ethane the rotor changes little, and it hits the measured value.
+# For ethane the rotor raises $S$ by 1.7 J/(mol K) and reproduces the measured value.
 #
 # ## Back to toluene
 #
@@ -203,7 +235,7 @@ print(f"S = {ethane_hindered.S:.1f} J/(mol K), harmonic {tl.thermochemistry(etha
 # %% [markdown] answer
 # $\sigma_r = 6$. One full turn of the methyl group passes six equivalent minima: three because its
 # hydrogen atoms are indistinguishable, two because the ring looks the same from both sides. This is
-# where the symmetry number of the first suspect comes back: the rotor carries it, and the
+# where the symmetry number of the first suspect comes back: the rotor takes it over, and the
 # molecule as a whole keeps $\sigma = 1$.
 
 # %% [markdown]
@@ -218,13 +250,25 @@ V0_toluene = np.max(toluene_energies)  # kJ/mol, the highest point of the scan
 print(f"torsion: mode {toluene_index}, overlap {toluene_overlap:.2f}; V0 = {V0_toluene:.3f} kJ/mol (measured 0.06)")
 
 # %% [markdown]
-# Both barriers are far below the 2.2 kJ/mol of your hunt: the methyl group of toluene rotates
-# freely.
-#
+# **Question.** Compare the calculated and the measured barrier of toluene with
+# $k_\mathrm{B}T = 2.5$ kJ/mol and with the barrier of your hunt. Which of the three models fits the methyl group of toluene?
+
+# %% [markdown] answer
+# The free rotor, and the hindered rotor, which is nearly the same here. Both barriers are far below
+# $k_\mathrm{B}T$ and far below the 2.2 kJ/mol at which the oscillator gives as much entropy as the
+# free rotor: the methyl group of toluene rotates almost freely.
+
+# %% [markdown]
 # ### Exercise: The repair
 #
-# Build the hindered rotor of toluene and put it in place of its torsion mode, following the two
-# lines for ethane. Then compare with the measurement, and with Grimme's repair from Part 3.
+# Does the rotor model remove the error of 23 J/(mol K)? Follow the two lines for ethane:
+#
+# 1. Build the hindered rotor of toluene.
+# 2. Put it in place of the torsion mode of toluene.
+#
+# `thermo.hindered_rotor` sets $\sigma_r$ equal to `fold`.
+#
+# The cell then compares the result with the measurement and with Grimme's correction from Part 3.
 
 # %%
 # HINT: The rotor follows `ethane_rotor`, with the barrier and the moment of inertia of toluene. The potential of toluene has `fold=6`; with 3 the entropy comes out 6 J/(mol K) too large.
@@ -239,12 +283,13 @@ print(f"hindered rotor: S = {toluene_hindered.S:.1f} J/(mol K)")
 print("measured:       S = 321")
 
 # %% [markdown]
-# **Question.** What remains wrong, and how good is the generic repair?
+# **Question.** Grimme's correction knows nothing about the molecule except the wavenumber. How good
+# is it here, compared with the rotor model?
 
 # %% [markdown] answer
 # The hindered rotor is 1 J/(mol K) away from the measurement, 0.3 kJ/mol in $G$; the barrier of
-# GFN2-xTB is five times too small, but both barriers are far below $k_\mathrm{B}T$ and give the same
-# free rotor. Grimme's repair removes only half of the error: it knows neither the true moment of
+# GFN2-xTB is five times too small, which hardly matters this far below
+# $k_\mathrm{B}T$. Grimme's correction removes only half of the error: it uses neither the true moment of
 # inertia nor $\sigma_r$.
 
 # %%
@@ -280,36 +325,151 @@ print(f"(Z): V0 = {np.max(z_energies):.1f} kJ/mol")
 print(f"(E): V0 = {V0_e:.1f} kJ/mol")
 
 # %% [markdown]
-# **Question.** For which isomer does the harmonic oscillator give the methyl groups too much
-# entropy, and what does that mean for $\Delta_\mathrm{r}S$ of (Z) → (E)?
+# **Question.** With these barriers, what is the error of the harmonic $\Delta_\mathrm{r}S$ of
+# (Z) → (E): too positive or too negative?
 
 # %% [markdown] answer
-# For (Z): its barrier of 1.2 kJ/mol lies below the crossing, so the oscillator gives more than the
-# rotor. For (E), with 5.3 kJ/mol, the oscillator gives less, as for ethane. The crowded methyl
-# groups of (Z) raise the energy of the minimum more than that of the top. The two errors do not
-# cancel in $\Delta_\mathrm{r}S$; they add up.
+# Too negative. The barrier of (Z), 1.2 kJ/mol, lies below the crossing at 2.2 kJ/mol, so the
+# oscillator gives (Z) too much entropy. For (E), with 5.3 kJ/mol, it gives too little, as for ethane. The crowded methyl
+# groups of (Z) raise the energy of the minimum more than that of the top. A barrier
+# only 1 kJ/mol higher would reverse the error of (Z): so close to the crossing, the quality of the
+# scan matters.
 
 # %% [markdown]
 # ## What to take away
 #
 # - A wrong result is found by testing suspects one at a time: here a mode that was no vibration.
-# - A torsion is described by $I_r$, $V_0$ and $n$. Compare $V_0$ with $k_\mathrm{B}T$: well above, the oscillator fits; below about $0.9\,k_\mathrm{B}T$, the rotation is free and the oscillator gives too much entropy.
-# - The hindered rotor reproduces measured entropies; the generic repair of Part 3 only imitates it.
+# - A torsion is described by $I_r$, $V_0$ and $n$. Compare $V_0$ with $k_\mathrm{B}T$: well above, the oscillator fits; below about $0.9\,k_\mathrm{B}T$, the rotation is nearly free and the oscillator gives too much entropy.
+# - The hindered rotor reproduces measured entropies; the general corrections of Part 3 are a rough substitute.
 # - The explicit treatment needs a scan per rotor and assumes that the rotors are independent. With several coupled torsions and minima of different energy, the better picture is an ensemble of conformers: Part 5.
 
 # %% [markdown]
 # ## Going further (open)
 #
-# - **A twofold rotor.** The OH group of phenol (`Oc1ccccc1`) turns in a twofold potential. Scan it and compare oscillator, hindered rotor and free rotor. Which $\sigma_r$ must the rotor get?
-# - **Methanol.** Its measured barrier, 4.5 kJ/mol, lies between those of toluene and ethane. Scan it (bond 1–0, dihedral 5, 1, 0, 2) and compare the three models.
-# - **A potential that is not a single cosine.** For hydrogen peroxide (`OO`) the potential has two different barriers. Expand your scanned $V(\varphi)$ in a Fourier series and build the Hamiltonian matrix in the basis $e^{im\varphi}$ yourself (`thermo.rotor_levels` shows the pattern for one cosine term).
-# - **Two rotors at once.** Propane and acetone carry two methyl groups. Replace both torsion modes. How large is the overlap of each mode with a single-rotor motion, and what does that say about the assumption of independence?
+# The questions are independent of each other. Below each one, *Notes* contain a first line of code,
+# the result and its explanation.
+#
+# ### A twofold rotor
+#
+# The OH group of phenol (`Oc1ccccc1`) turns in a twofold potential. Scan it and compare oscillator,
+# hindered rotor and free rotor. Which $\sigma_r$ must the rotor get?
 
-# %% [markdown] answer: Notes on these questions
-# Phenol: the two minima are equivalent through the twofold symmetry of the ring, so
-# $\sigma_r = n = 2$; with $\sigma_r = 1$ the entropy would be too high by $N k_\mathrm{B}\ln 2$.
-# Methanol: the hindered rotor lies above the oscillator, closer to it than to the free rotor.
-# General potential: with $V(\varphi) = \sum_k c_k e^{ik\varphi}$ the matrix elements are
-# $H_{mm'} = \frac{\hbar^2 m^2}{2I_r}\delta_{mm'} + c_{m-m'}$. Two rotors: the normal modes are the
-# in-phase and out-of-phase combinations, with an overlap near 0.7 with a single-rotor motion; the
-# one-dimensional models neglect the coupling.
+# %% [markdown] answer: Notes: A twofold rotor
+# **Start.** The hydrogen atom of the OH group is atom 7:
+#
+# ```python
+# phenol_result = tl.optfreq(tl.Molecule.from_smiles("Oc1ccccc1", name="phenol"))
+# phenol_angles, phenol_energies, _ = tl.scan(phenol_result, (2, 1, 0, 7), steps=19, span=180)
+# ```
+#
+# `rotor.torsion_mode(phenol_result, 1, 0)` and `rotor.reduced_inertia(phenol_result.molecule, 1, 0)`
+# as for toluene; `fold=2` for the hindered rotor and `sigma=2` for the free rotor.
+#
+# **Result.** The torsion is mode 3 at 432 cm⁻¹ (overlap 0.91), and $V_0 = 23.7$ kJ/mol. The entropy
+# of the torsion in J/(mol K):
+#
+# | oscillator | hindered rotor | free rotor |
+# |---|---|---|
+# | 3.6 | 4.5 | 12.8 |
+#
+# **Explanation.** The barrier is ten times $k_\mathrm{B}T$: the OH group stays in its two wells,
+# and the oscillator is nearly right. $\sigma_r = 2$: the two minima of one turn are the same
+# structure, turned by 180° about the C–O bond, because the ring looks the same from both sides.
+# With $\sigma_r = 1$ the rotor would get $N k_\mathrm{B}\ln 2 = 5.8$ J/(mol K) too much.
+
+# %% [markdown]
+# ### Methanol
+#
+# The measured barrier of methanol, 4.5 kJ/mol, lies between those of toluene and ethane. Scan it
+# (bond 1–0, dihedral 5, 1, 0, 2) and compare the three models.
+
+# %% [markdown] answer: Notes: Methanol
+# **Start.** `tl.scan(methanol_result, (5, 1, 0, 2), steps=13, span=120)`, with
+# `methanol_result = tl.optfreq(tl.Molecule.from_smiles("CO", name="methanol"))`; then as for
+# ethane, with the bond 1, 0.
+#
+# **Result.** The torsion is mode 0 at 373 cm⁻¹ (overlap 0.97). GFN2-xTB gives $V_0 = 6.7$ kJ/mol.
+# The entropy of the torsion in J/(mol K):
+#
+# | oscillator | hindered rotor | free rotor | hindered rotor, measured $V_0$ |
+# |---|---|---|---|
+# | 4.5 | 6.5 | 8.5 | 7.5 |
+#
+# **Explanation.** With $V_0 \approx 2.7\,k_\mathrm{B}T$ the hindered rotor lies halfway between
+# oscillator and free rotor; neither limit fits. The barrier of GFN2-xTB is 50 % too high, which
+# costs 1 J/(mol K), or 0.3 kJ/mol in $G$.
+
+# %% [markdown]
+# ### A potential that is not a single cosine
+#
+# The central torsion of butane (`CCCC`, dihedral 0, 1, 2, 3) has three minima, *anti* and two
+# *gauche*, and barriers of two different heights. Scan it over 360°, expand $V(\varphi)$ in a
+# Fourier series and build the Hamiltonian matrix in the basis $e^{im\varphi}$ yourself (the source
+# of `thermo.rotor_levels` shows the pattern for one cosine term). How much entropy do the levels
+# give, compared with the harmonic torsion?
+
+# %% [markdown] answer: Notes: A potential that is not a single cosine
+# **Start.** With $V(\varphi) = \sum_k c_k e^{ik\varphi}$, the matrix elements are
+# $\langle m|H|m'\rangle = \frac{\hbar^2 m^2}{2I_r}\delta_{mm'} + c_{m-m'}$. `np.fft.fft` gives the
+# $c_k$ from 72 equally spaced points; the 73rd point of the scan repeats the first. `HBAR` comes from
+# `thermolab.constants`.
+#
+# ```python
+# butane_result = tl.optfreq(tl.Molecule.from_smiles("CCCC", name="butane"))
+# angles, energies, _ = tl.scan(butane_result, (0, 1, 2, 3), steps=73, span=360)
+# I_r = rotor.reduced_inertia(butane_result.molecule, 1, 2)
+# c = np.fft.fft(energies[:-1] * 1000 / N_A) / 72         # c_k in J
+# m = np.arange(-80, 81)
+# hamiltonian = np.diag(HBAR**2 * m**2 / (2 * I_r)).astype(complex)
+# for k in range(-6, 7):
+#     hamiltonian += c[k] * np.eye(len(m), k=-k)          # c_(m - m')
+# levels = np.linalg.eigvalsh(hamiltonian)
+# butane_levels = thermo.levels_contribution(levels, T, sigma=1)
+# ```
+#
+# **Result.** *Gauche* lies 2.5 kJ/mol above *anti* (at about ±67°); the barriers are 10.7 kJ/mol between
+# *anti* and *gauche* and 20.7 kJ/mol between the two *gauche* forms. Terms up to $k = 6$ reproduce
+# the scan within 0.05 kJ/mol. The torsion is mode 0 at 109 cm⁻¹ (overlap 0.76). Its entropy in
+# J/(mol K):
+#
+# | oscillator | levels | free rotor |
+# |---|---|---|
+# | 13.7 | 25.3 | 31.5 |
+#
+# With `replace={0: butane_levels}` the entropy of butane rises from 301.1 to 312.6 J/(mol K).
+#
+# **Explanation.** The oscillator describes only the *anti* well. The levels cover all three wells,
+# and at 298 K the *gauche* forms are populated: the entropy gains a part from the mixture of
+# three forms, at most $N k_\mathrm{B}\ln 3 = 9.1$ J/(mol K). A molecule with several minima is
+# better described as an ensemble of conformers: Part 5.
+
+# %% [markdown]
+# ### Two rotors at once
+#
+# Propane (`CCC`) carries two methyl groups. Find the torsion mode of each with `rotor.torsion_mode`
+# and replace both by hindered rotors. What does the overlap say about the assumption that the two
+# rotors are independent?
+
+# %% [markdown] answer: Notes: Two rotors at once
+# **Start.** `propane_result = tl.optfreq(tl.Molecule.from_smiles("CCC", name="propane"))`, then
+# `rotor.torsion_mode(propane_result, 1, 0)` and `rotor.torsion_mode(propane_result, 1, 2)`.
+# The barrier comes from a scan of one methyl group, `tl.scan(propane_result, (2, 1, 0, 3), steps=13,
+# span=120)`.
+#
+# **Result.** Both calls return mode 0 (208 cm⁻¹) with an overlap of 0.72. Mode 1 (258 cm⁻¹,
+# `viz.view(propane_result, mode=1)`) is the second torsion. Both modes turn both methyl groups: they
+# are the two combinations of the two methyl turns, with the same sign and with opposite signs.
+# $V_0 = 11.1$ kJ/mol. The entropy in J/(mol K):
+#
+# | | mode 0 | mode 1 | propane |
+# |---|---|---|---|
+# | oscillator | 8.6 | 7.0 | 268.8 |
+# | hindered rotor in both modes | 9.6 | 9.6 | 272.4 |
+#
+# Tabulated: 270 J/(mol K).
+#
+# **Explanation.** An overlap of 0.72, close to $1/\sqrt2 = 0.71$, means that each normal mode moves
+# both methyl groups with equal amplitude. The two combinations have different wavenumbers: the
+# methyl groups are coupled, through the potential and through the frame against which both turn.
+# The one-dimensional models neglect this coupling. Here the two rotors raise $S$ by 3.6 J/(mol K) and
+# overshoot the tabulated value by about 2 J/(mol K), 0.7 kJ/mol in $G$.

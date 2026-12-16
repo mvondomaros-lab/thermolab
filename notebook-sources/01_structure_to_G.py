@@ -77,6 +77,19 @@ print(f"optimised: r(OH) = {water_optimised.molecule.distance(0, 1):.4f} Å, ang
 water_result = tl.optfreq(water_guess)
 print("wavenumbers / cm⁻¹:", np.round(water_result.frequencies))
 
+# %% [markdown] answer: Under the hood: what ThermoLab runs
+# `tl.optfreq` writes the structure to a file and starts the program xtb. You could do the same in
+# a terminal:
+#
+# ```
+# xtb water.xyz --gfn 2 --ohess tight
+# ```
+#
+# `--gfn 2` selects the method GFN2-xTB, `--ohess` stands for "optimise, then compute the
+# Hessian", and `tight` sets how small the forces must be at the end. ThermoLab reads the final
+# structure, the energy and the Hessian from the output and calculates the wavenumbers and all
+# thermodynamic quantities itself.
+
 # %% [markdown]
 # Measured: 1595, 3657 and 3756 cm⁻¹. `water_result.frequencies` is an *array*: it
 # holds several numbers. Arithmetic acts on each of them, and `[0]` selects the first
@@ -111,17 +124,18 @@ print(f"zero-point energy of water: {zero_point_energy / 1000:.1f} kJ/mol")
 # That is nine times 5.7 kJ/mol, the energy that changes $K$ by a factor of 10. In a
 # reaction only the change of the zero-point energy counts; Part 2 shows how much remains.
 #
-# ## When does a vibration become active?
+# ## When do vibrations contribute to the heat capacity?
 #
-# At 298 K the vibrations of water store almost no thermal energy: their quanta are
-# much larger than $k_\mathrm{B}T$. The heat capacity shows when a mode wakes up. It
-# rises from 0 at low temperature to the classical value $k_\mathrm{B}$ at high
-# temperature:
+# The energy levels of a harmonic oscillator are separated by $h c\tilde\nu$. For the modes of
+# water this is much more than $k_\mathrm{B}T$ at 298 K, so nearly all molecules are in the
+# vibrational ground state. The heat capacity of a mode shows at which temperature its excited
+# levels become populated. It rises from 0 at low temperature to the classical value
+# $k_\mathrm{B}$ at high temperature:
 #
 # $$c = k_\mathrm{B}\,\frac{x^2 e^x}{(e^x-1)^2},\qquad x = \frac{\Theta_\text{vib}}{T},\qquad \Theta_\text{vib} = \frac{h c \tilde\nu}{k_\mathrm{B}} .$$
 #
-# **Find the temperature** at which the bending mode of water is half active: change
-# `T_try` and run the cell again until the result is 0.50 $k_\mathrm{B}$.
+# **Find the temperature** at which the bending mode of water reaches half of the classical
+# value: change `T_try` and run the cell again until the result is 0.50 $k_\mathrm{B}$.
 
 # %%
 T_try = 300.0  # K: change this value and run the cell again
@@ -132,9 +146,9 @@ heat_capacity = x**2 * np.exp(x) / (np.exp(x) - 1) ** 2
 print(f"T = {T_try:.0f} K: heat capacity of the bend = {heat_capacity:.2f} k_B")
 
 # %% [markdown] answer
-# At about 740 K. $\Theta_\text{vib}$ of the bend is about 2200 K: a mode is half active
-# at roughly a third of its $\Theta_\text{vib}$. At 298 K the bend contributes only
-# 0.03 $k_\mathrm{B}$, and the two stretches nothing.
+# At about 740 K. $\Theta_\text{vib}$ of the bend is about 2200 K: the heat capacity of a mode
+# reaches half of its classical value at roughly a third of $\Theta_\text{vib}$. At 298 K the bend
+# contributes only 0.03 $k_\mathrm{B}$, and the two stretches practically nothing.
 
 # %% [markdown]
 # ## Partition functions
@@ -158,8 +172,8 @@ water_thermo.table()
 # number do no harm when you compute a reaction?
 
 # %% [markdown] answer
-# It is measured from separated atomic cores and valence electrons, so it contains the
-# binding of all valence electrons. A reaction conserves the atoms, and most of this energy is the
+# It is measured from separated atomic cores and valence electrons, so it is the
+# complete energy of all valence electrons. A reaction conserves the atoms, and most of this energy is the
 # same on both sides. Differences of tens to hundreds of kJ/mol remain, provided that all
 # molecules are computed with the same method.
 
@@ -219,8 +233,9 @@ print(f"S_rot = {S_rot:.2f} J/(mol K)")
 #
 # ## Temperature and pressure
 #
-# The sliders set $T$ and $p$. The pale bars change; the dark bars stay at 300 K and
-# 1 bar for comparison. Before you move the pressure: which bar will respond?
+# The picture shows the contributions to the entropy. The sliders set $T$ and $p$. The pale bars
+# change; the dark bars stay at 300 K and 1 bar for comparison. Before you move the pressure:
+# which bar will respond?
 
 # %%
 at_300K = tl.thermochemistry(water_result, T=300.0)
@@ -231,37 +246,64 @@ def explore(T=300.0, p_bar=1):
     state = tl.thermochemistry(water_result, T=T, p=p_bar * 1e5)
     ax = viz.contributions(at_300K, state, labels=["300 K, 1 bar", "sliders"], quantity="S")
     ax.set_ylim(0, 230)
-    ax.set_title(f"T = {T:.0f} K, p = {p_bar:g} bar:  G − Nε_el = {state.G_thermal:.1f} kJ/mol")
+    ax.set_title(f"T = {T:.0f} K, p = {p_bar:g} bar: S = {state.S:.1f} J/(mol K)")
 
 # %% [markdown]
 # **Question.** Why does the pressure change only one of the bars?
 
 # %% [markdown] answer
-# Pressure sets the volume per molecule, $V/N = k_\mathrm{B}T/p$, and only the translation
-# depends on the volume. Rotation and vibration are motions within the molecule.
+# Pressure sets the volume per molecule, $V/N = k_\mathrm{B}T/p$, and only the translational
+# partition function depends on the volume. The rotational and vibrational levels are properties of
+# the single molecule.
 
 # %% [markdown]
-# **Question.** Set $T$ to 300 K and read $G - N\varepsilon_\text{el}$ at 1 and at 10 bar.
-# You have met the difference before. Where?
+# With the entropy, the free energy changes as well. The next cell compresses the gas at 300 K from
+# 1 bar to 10 bar and prints $S$ and $G - N\varepsilon_\text{el}$, the free energy without the
+# electronic energy.
+
+# %%
+at_10bar = tl.thermochemistry(water_result, T=300.0, p=10e5)
+
+print(f" 1 bar: S = {at_300K.S:.1f} J/(mol K), G − Nε_el = {at_300K.G_thermal:.2f} kJ/mol")
+print(f"10 bar: S = {at_10bar.S:.1f} J/(mol K), G − Nε_el = {at_10bar.G_thermal:.2f} kJ/mol")
+print(f"change of G: {at_10bar.G_thermal - at_300K.G_thermal:.2f} kJ/mol")
+
+# %% [markdown]
+# **Question.** You have met this change of $G$ before. Where?
 
 # %% [markdown] answer
 # 5.7 kJ/mol, or $N k_\mathrm{B}T\ln 10$: the change of $G$ that changes an equilibrium
-# constant by a factor of 10 (Part 0). Compressing a gas by a factor of 10 changes its $G$ by
-# the same amount.
+# constant by a factor of 10 (Part 0). Raising the pressure of an ideal gas by a factor of 10
+# raises its $G$ by the same amount.
 
 # %% [markdown]
 # ## Symmetry, shape and mass
 #
-# ### An estimate first
+# ### Estimates and points
 #
-# From here on you can collect points: write down an estimate before you see the
-# result. An estimate within 10 % gives 3 points, within 20 % two, within 40 % one. The
-# first estimate counts.
+# From here on you will sometimes be asked for an estimate before you see the result. Write your
+# number in place of `None` and run the cell. ThermoLab compares it with the result and gives
+# points:
 #
-# The entropy of water is 189 J/(mol K). Benzene has a mass of 78 u, much larger
-# moments of inertia and $\sigma = 12$. The larger mass alone adds
-# $\tfrac32 N k_\mathrm{B}\ln(78/18) = 18$ J/(mol K). Estimate the entropy of benzene:
-# replace `None` by a number.
+# | Your estimate is | Points |
+# |---|---|
+# | within 10 % of the result | 3 |
+# | within 20 % | 2 |
+# | within 40 % | 1 |
+# | further away | 0 |
+#
+# The first estimate counts; later changes do not alter the points. A few cells use other limits;
+# every such cell prints its limits. `tl.estimates()` lists all your estimates.
+#
+# ### The entropy of benzene
+#
+# The entropy of water is 189 J/(mol K). Benzene differs in three ways:
+#
+# - **mass:** 78 u instead of 18 u, which adds $\tfrac32 N k_\mathrm{B}\ln(78/18) = 18$ J/(mol K);
+# - **moments of inertia:** much larger, so the rotational entropy is larger;
+# - **symmetry number:** $\sigma = 12$ instead of 2, which lowers the rotational entropy.
+#
+# Estimate the entropy of benzene.
 
 # %%
 my_estimate = None  # J/(mol K)
@@ -347,16 +389,17 @@ viz.view(co2_result)
 # atoms, have four?
 
 # %% [markdown] answer
-# Three atoms can move in $3 \times 3 = 9$ ways. Three are translations. A linear
+# Three atoms have $3 \times 3 = 9$ degrees of freedom. Three are translations. A linear
 # molecule has only two rotations, because turning it about its own axis changes nothing. Four
-# vibrations remain. The bend counts twice, in two perpendicular planes, with the same
-# wavenumber.
+# vibrations remain. The bend is doubly degenerate: it occurs in two perpendicular planes with the
+# same wavenumber.
 
 # %% [markdown]
 # ### Exercise: Heavy water
 #
-# In D₂O both hydrogen atoms are replaced by deuterium (mass 2.0141 u). The electrons do
-# not notice: the potential energy surface stays the same, and only the masses change.
+# In D₂O both hydrogen atoms are replaced by deuterium (mass 2.0141 u). In the Born–Oppenheimer
+# approximation the electronic energy does not depend on the nuclear masses: the potential energy
+# surface stays the same, and only the masses change.
 #
 # `with_masses({"H": 2.0141})` returns a copy of the molecule in which every H atom has the
 # new mass. The curly braces pair an element symbol with its mass. Compute the
@@ -381,9 +424,9 @@ print(f"entropy:           {d2o_thermo.S - water_thermo.S:.1f} J/(mol K)")
 # numbers points to the reason?
 
 # %% [markdown] answer
-# The zero-point energy. The heavier atom vibrates with a smaller wavenumber
-# and lies deeper in the same potential. A bond to
-# deuterium therefore needs more energy to break. The entropy changes as well, but its
+# The zero-point energy. With the heavier atom the wavenumber is smaller, so the vibrational ground
+# state lies lower in the same potential. A bond to deuterium therefore needs more energy to
+# break. The entropy changes as well, but its
 # effect on $G$ ($T\Delta S \approx 3$ kJ/mol for water) is much smaller.
 
 # %% [markdown]
@@ -401,28 +444,134 @@ print(f"entropy:           {d2o_thermo.S - water_thermo.S:.1f} J/(mol K)")
 
 # %% [markdown] answer
 # The electronic energy. The other rows need only masses, geometry and wavenumbers,
-# which GFN2-xTB gives well enough. In Part 2 the electronic energy causes an
-# error of more than 200 kJ/mol.
+# which GFN2-xTB gives well enough. Part 2 puts this to the test.
 
 # %% [markdown]
 # ## Going further (open)
 #
-# For those who are done early. No prescribed path; pick what interests you.
+# For those who are done early. The questions are independent of each other; pick what interests
+# you. Below each one, *Notes* contain a first line of code, the result and its explanation.
 #
-# - **Your molecule.** Compare the entropy of other molecules with tabulated values in J/(mol K): C₂H₄ (`C=C`) 219.3, HCN (`C#N`) 201.8, or any molecule whose value you can find.
-# - **When does the classical rotor fail?** For H₂, $\Theta_\text{rot} \approx 85$ K. Compare the classical $q_\text{rot} = T/(\sigma\Theta_\text{rot})$ with the direct sum $\sum_J (2J+1)\,e^{-J(J+1)\Theta_\text{rot}/T}$ (divided by $\sigma$) between 20 and 500 K. From which temperature on do they agree within 10 %? What does that mean for the entropy of H₂ at 77 K?
-# - **A heat capacity curve.** Compute $C_p$ of water vapour from 100 to 3000 K (`tl.thermochemistry(water_result, T=...).Cp`) and identify the plateaus and steps. Measured at 298 K: 33.6 J/(mol K). Where does the model have to fail at high temperature, and why?
-# - **Entropy and size.** For a homologous series of your choice (alkanes `C`, `CC`, `CCC`, …; or the halomethanes), plot $S$ against the number of atoms and separate the contributions. Which contribution grows fastest? Why are your values for the longer chains too low?
-# - **Isotope fractionation.** Compute $K$ of $\mathrm{H_2O + HD \rightleftharpoons HDO + H_2}$ at 300 K. Which contribution decides the direction, and where does the symmetry number enter? An atom number in place of the symbol changes a single atom: `with_masses({1: 2.0141})`.
+# ### Your own molecule
+#
+# How good are the calculated entropies? Compare with tabulated values in J/(mol K): ethene
+# (`C=C`) 219.3, hydrogen cyanide (`C#N`) 201.8, or any molecule whose value you can find.
 
-# %% [markdown] answer: Notes on these questions
-# Rotor: agreement within 10 % needs about 270 K, more than three times
-# $\Theta_\text{rot}$; at 77 K the
-# classical formula is poor for H₂ (and nuclear spin statistics, ortho and para
-# hydrogen, matter in addition). Heat capacity: translation and rotation give
-# $4\,N k_\mathrm{B}$ at 298 K (33.3 J/(mol K)); the bend adds the small rest, the
-# stretches switch on above 1000 K; the harmonic model ignores anharmonicity and
-# dissociation. Series: vibrations grow fastest; flexible chains have several
-# conformers and soft torsions (Parts 4 and 5). Isotopes: the zero-point energy
-# decides; $\sigma$ changes from 2 to 1 for HDO and back from 1 to 2 for H₂, so its effect
-# cancels.
+# %% [markdown] answer: Notes: Your own molecule
+# **Start.** `tl.thermochemistry(tl.optfreq(tl.Molecule.from_smiles("C=C"))).S`
+#
+# **Result.** Ethene 219.0 and hydrogen cyanide 201.0 J/(mol K), both within 1 J/(mol K).
+#
+# **Explanation.** In small, rigid molecules translation and rotation make up nearly the whole
+# entropy, and both need only masses and geometry. Expect larger deviations as soon as groups can
+# turn about single bonds (Parts 4 and 5).
+
+# %% [markdown]
+# ### When does the classical rotor fail?
+#
+# The formula $q_\text{rot} = T/(\sigma\Theta_\text{rot})$ for a linear molecule replaces a sum over
+# levels by an integral. For H₂, $\Theta_\text{rot} \approx 85$ K. Compare it with the sum
+# $\frac{1}{\sigma}\sum_J (2J+1)\,e^{-J(J+1)\Theta_\text{rot}/T}$ between 20 and 500 K. From which
+# temperature on do they agree within 10 %?
+
+# %% [markdown] answer: Notes: When does the classical rotor fail?
+# **Start.** An array of quantum numbers replaces the loop over $J$:
+#
+# ```python
+# J = np.arange(50)
+# q_sum = np.sum((2 * J + 1) * np.exp(-J * (J + 1) * 85 / T)) / 2
+# ```
+#
+# **Result.**
+#
+# | $T$ / K | 20 | 77 | 150 | 270 | 500 |
+# |---|---|---|---|---|---|
+# | classical | 0.12 | 0.45 | 0.88 | 1.59 | 2.94 |
+# | sum | 0.50 | 0.67 | 1.07 | 1.77 | 3.11 |
+# | ratio | 0.24 | 0.68 | 0.82 | 0.90 | 0.94 |
+#
+# Agreement within 10 % needs about 270 K, three times $\Theta_\text{rot}$.
+#
+# **Explanation.** The integral is good only when many levels are populated. At 20 K nearly all
+# molecules are in $J = 0$, and the sum approaches its first term, $1/\sigma$. H₂ is the extreme
+# case: for heavier molecules $\Theta_\text{rot}$ is a few kelvin or less, and the classical formula
+# is excellent at room temperature. For real H₂ at low temperature dividing by $\sigma$ is not
+# enough either: the nuclear spins restrict *para*-hydrogen to even and *ortho*-hydrogen to odd $J$.
+
+# %% [markdown]
+# ### A heat capacity curve
+#
+# Compute $C_p$ of water vapour from 100 to 3000 K and draw it. Which contributions explain the
+# plateau at low temperature, and which the rise? Where must the model fail? Measured at 298 K:
+# 33.6 J/(mol K).
+
+# %% [markdown] answer: Notes: A heat capacity curve
+# **Start.** The part in square brackets computes one value for every temperature:
+#
+# ```python
+# import matplotlib.pyplot as plt
+#
+# temperatures = np.linspace(100, 3000, 30)
+# plt.plot(temperatures, [tl.thermochemistry(water_result, T=t).Cp for t in temperatures])
+# ```
+#
+# **Result.**
+#
+# | $T$ / K | 100 | 298 | 740 | 1500 | 3000 | limit |
+# |---|---|---|---|---|---|---|
+# | $C_p$ / J/(mol K) | 33.3 | 33.5 | 38.1 | 46.8 | 54.2 | 58.2 |
+#
+# **Explanation.** The plateau is $4\,N k_\mathrm{B} = 33.3$ J/(mol K): $\tfrac32$ from
+# translation, $\tfrac32$ from rotation and 1 from $pV$. The bend follows from about 400 K, the two
+# stretches from about 1000 K; with all three modes at their classical value the limit is
+# $7\,N k_\mathrm{B}$. At high temperature the model fails because real vibrations are anharmonic,
+# and because water dissociates above about 2500 K.
+
+# %% [markdown]
+# ### Entropy and size
+#
+# Compute $S$ of the alkanes from methane `C` to hexane `CCCCCC` and separate the contributions. Which one grows fastest? The measured value of hexane is 388.8 J/(mol K); why are
+# the calculated values of the longer chains too low?
+
+# %% [markdown] answer: Notes: Entropy and size
+# **Start.** `"C" * 4` is `"CCCC"`, so a loop builds all SMILES strings:
+#
+# ```python
+# for n in range(1, 7):
+#     alkane = tl.thermochemistry(tl.optfreq(tl.Molecule.from_smiles("C" * n)))
+#     print(n, alkane.S)
+# ```
+#
+# `alkane.table()` shows the contributions.
+#
+# **Result** in J/(mol K):
+#
+# | | total | translation | rotation | vibration |
+# |---|---|---|---|---|
+# | methane | 186 | 144 | 42 | 0.3 |
+# | butane | 301 | 160 | 97 | 45 |
+# | hexane | 366 | 164 | 108 | 93 |
+#
+# **Explanation.** Translation and rotation grow only with the logarithm of the mass and of the
+# moments of inertia. The vibrational part grows with the number of modes, and long chains have many
+# with small wavenumbers. For hexane this model gives 366 instead of 389 J/(mol K), because it
+# describes a single structure, while a real chain is a mixture of many conformers (Part 5).
+
+# %% [markdown]
+# ### Isotope exchange
+#
+# Compute $K$ of $\mathrm{H_2O + HD \rightleftharpoons HDO + H_2}$ at 300 K. On which side does
+# deuterium accumulate, and which contribution decides this?
+
+# %% [markdown] answer: Notes: Isotope exchange
+# **Start.** An atom number in place of the symbol changes a single atom:
+# `water_result.molecule.with_masses({1: 2.0141}, name="HDO")`, then `tl.frequencies` as for D₂O.
+# $\Delta_\mathrm{r}G$ is products minus reactants.
+#
+# **Result.** $\Delta_\mathrm{r}G = -3.3$ kJ/mol and $K = 3.8$: deuterium accumulates in the water.
+#
+# **Explanation.** The electronic energy is the same on both sides. The zero-point energy decides:
+# it falls by 4.1 kJ/mol, because replacing H by D lowers it more in water (by 7.1 kJ/mol) than in
+# hydrogen (by 3.0 kJ/mol). Translation takes back 1.3 kJ/mol. The symmetry numbers cancel:
+# $\sigma = 2$ for H₂O and H₂, 1 for HDO and HD, one of each on both sides. This reaction is used
+# to enrich deuterium in water.

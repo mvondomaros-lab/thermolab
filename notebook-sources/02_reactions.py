@@ -5,12 +5,11 @@
 # "If something breaks" in [Part 0](00_start.ipynb)).*
 #
 # **Goal.** Predict the equilibrium constant of a reaction from the free energies of its
-# molecules. The first attempt will fail by 40 powers of ten. You will find out why, and
-# repair it. After this part you can
+# molecules. The first attempt will fail badly. You will find out why, and repair it. After this part you can
 #
 # - compute $\Delta_\mathrm{r}G$ and $K$ of a gas-phase reaction,
 # - find out which contribution causes an error,
-# - combine an accurate electronic energy with cheap thermal contributions.
+# - repair a wrong result with as little computing time as possible.
 #
 # In equilibrium the chemical potentials balance, $\sum_a \nu_a \mu_a = 0$, which gives
 #
@@ -104,7 +103,7 @@ print(f"entropy:           {dS_xtb:7.1f} J/(mol K), so -TΔS = {-T * dS_xtb / 10
 # %% [markdown] answer
 # The electronic energy. The entropy agrees with the measurement within 2 J/(mol K). The
 # zero-point energy changes by only $-12.5$ kJ/mol in total, so it cannot be wrong by 230. That
-# leaves $\Delta\varepsilon_\text{el}$: GFN2-xTB is designed for geometries, frequencies and
+# leaves $\Delta\varepsilon_\text{el}$. GFN2-xTB is designed for geometries, frequencies and
 # interactions between molecules, not for reactions that break a triple bond.
 
 # %% [markdown]
@@ -120,27 +119,74 @@ print(wgs_xtb)
 viz.contributions(wgs_xtb, electronic=True);
 
 # %% [markdown]
-# The picture shows the culprit at once. Zero-point energy, translation and rotation change
-# $\Delta_\mathrm{r}G$ by 5 to 13 kJ/mol each, and they largely cancel.
+# In this picture the culprit stands out at once. The other contributions change
+# $\Delta_\mathrm{r}G$ by at most 13 kJ/mol each, and they largely cancel.
 
 # %% [markdown]
-# ## Better electronic energies
+# ## The repair
 #
 # ### Density functional theory
 #
-# The functional B3LYP-D4 with the basis set def2-TZVP is a standard choice in
-# computational chemistry. The options `engine` (which program) and `method` select it. The
-# next cell repeats all four molecules, geometry and frequencies included. It takes about a
-# minute; GFN2-xTB needs a fraction of a second.
-#
-# While it runs: will density functional theory be good enough? Write down which error in
-# $\Delta_\mathrm{r}G$ you expect, in kJ/mol.
+# The next cell repeats all four molecules, geometry and frequencies included, with density
+# functional theory (DFT). It takes about a minute; GFN2-xTB needs a fraction of a second. As
+# long as `[*]` stands to the left of the cell, it is running; a number appears when it has
+# finished. Start it and read on meanwhile.
 
 # %%
 co_dft = tl.optfreq(co, engine="pyscf", method="b3lyp-d4/def2-tzvp")
 water_dft = tl.optfreq(water, engine="pyscf", method="b3lyp-d4/def2-tzvp")
 co2_dft = tl.optfreq(co2, engine="pyscf", method="b3lyp-d4/def2-tzvp")
 h2_dft = tl.optfreq(h2, engine="pyscf", method="b3lyp-d4/def2-tzvp")
+
+# %% [markdown]
+# ### While it runs: what do these methods calculate?
+#
+# All methods of this part answer the same question: what is the electronic energy
+# $\varepsilon_\text{el}$ for fixed positions of the nuclei? They differ in what they
+# approximate, and in what they cost.
+#
+# | Method | Idea | Approximation | Time for CO₂ |
+# |---|---|---|---|
+# | GFN2-xTB | treats only the valence electrons, with a minimal basis set and a simplified (*tight-binding*) energy expression | most terms are replaced by parameters, fitted to geometries, frequencies and interactions between molecules | fraction of a second |
+# | DFT | treats all electrons; the energy follows from the electron density | the part of the energy due to exchange and correlation of the electrons is not known exactly; a *functional* approximates it | seconds |
+# | CCSD(T) | treats all electrons with a wave function and adds their correlated motion step by step | the series of corrections is cut off; hardly any error remains for small molecules | a minute |
+#
+# The text `"b3lyp-d4/def2-tzvp"` in the cell above names three choices:
+#
+# - `b3lyp`: the functional, one of the most widely used in chemistry;
+# - `d4`: a correction for the dispersion attraction, which B3LYP lacks;
+# - `def2-tzvp`: the *basis set*, the functions from which the orbitals are built. More functions give better orbitals and cost more time.
+#
+# ThermoLab hands the calculation to the program PySCF. Without ThermoLab, you would write this
+# for water:
+#
+# ```python
+# from pyscf import dft, gto
+# from pyscf.geomopt.geometric_solver import optimize
+#
+# # elements and starting coordinates in Å, and the basis set
+# mol = gto.M(atom="O 0 0 0; H 0.96 0 0; H -0.24 0.93 0", basis="def2-tzvp")
+#
+# calculation = dft.RKS(mol).density_fit()    # DFT with paired electrons, fast integrals
+# calculation.xc = "b3lyp"                    # functional
+# calculation.disp = "d4"                     # dispersion correction
+# minimum = optimize(calculation)             # moves the nuclei to the minimum
+#
+# at_minimum = dft.RKS(minimum).density_fit() # the same method again, at the minimum
+# at_minimum.xc = "b3lyp"
+# at_minimum.disp = "d4"
+# energy = at_minimum.kernel()                # electronic energy in Hartree
+# hessian = at_minimum.Hessian().kernel()     # second derivatives, for the frequencies
+# print(energy)
+# ```
+
+# %% [markdown]
+# ### Estimate: the error of DFT
+#
+# GFN2-xTB missed $\Delta_\mathrm{r}G$ by 230 kJ/mol. By how much will DFT miss it? Two facts help:
+#
+# - For many reactions B3LYP is wrong by 10 to 20 kJ/mol.
+# - The error is larger when the bonds in the products are of a different kind than those in the reactants. Which bonds disappear in $\mathrm{CO + H_2O \rightleftharpoons CO_2 + H_2}$, and which are formed?
 
 # %%
 wgs_dft = tl.Reaction(
@@ -155,18 +201,40 @@ wgs_dft = tl.Reaction(
 my_estimate = None  # kJ/mol, the error of ΔG without its sign
 tl.estimate("error of B3LYP-D4 in ΔG", my_estimate, abs(wgs_dft.dG - (-28.6)), "kJ/mol", tolerance=8)
 
+# %% [markdown] answer: How good is DFT here?
+# Much better than GFN2-xTB, and still wrong by 36 kJ/mol, or six powers of ten in $K$: B3LYP-D4
+# gives $\Delta_\mathrm{r}G = -64.8$ kJ/mol. A triple bond and two O–H bonds are exchanged for two
+# double bonds and an H–H bond. The errors for such different bonds do not cancel.
+
 # %% [markdown]
-# Much better, and still wrong by 36 kJ/mol, or six powers of ten in $K$. In this reaction a
-# triple bond is exchanged for double bonds, and the errors for such different bonds do not
-# cancel.
-#
 # ### Coupled-cluster theory
 #
 # CCSD(T) is the reference method of quantum chemistry for small molecules. It is expensive:
 # one energy of CO₂, without any optimisation, takes about a minute, and for a molecule twice as
-# large about a hundred times longer. These four energies have therefore been calculated beforehand;
-# `tl.reference.load` reads them. They belong
-# to the B3LYP-D4 geometries from above.
+# large about a hundred times longer. These four energies have therefore been calculated beforehand,
+# with the large basis set cc-pVQZ and at the B3LYP-D4 geometries from above. `tl.reference.load`
+# reads them.
+
+# %% [markdown] answer: Under the hood: the CCSD(T) input
+# For water, in PySCF (about ten seconds):
+#
+# ```python
+# from pyscf import cc, gto, scf
+#
+# # B3LYP-D4 geometry in Å, and the basis set
+# mol = gto.M(
+#     atom="O -0.0003 0.3893 0; H -0.7648 -0.1958 0; H 0.7652 -0.1945 0",
+#     basis="cc-pvqz",
+# )
+# hartree_fock = scf.RHF(mol).run()              # each electron in the average field of the others
+# ccsd = cc.CCSD(hartree_fock, frozen=1).run()   # S, D: correlated motion of electron pairs
+# energy = ccsd.e_tot + ccsd.ccsd_t()            # (T): approximate correction for three electrons
+# ```
+#
+# The letters stand for single, double and triple excitations out of the Hartree–Fock orbitals.
+# `frozen=1` leaves out the 1s orbital of oxygen, which hardly changes in a reaction. In
+# ThermoLab the same calculation is
+# `tl.singlepoint(water_dft, engine="pyscf", method="ccsd(t)/cc-pvqz")`.
 
 # %%
 co_cc = tl.reference.load("carbon monoxide", "ccsd(t)/cc-pvqz")
@@ -223,16 +291,15 @@ tl.budget.add("frequencies: GFN2-xTB instead of B3LYP-D4", dG_frequencies, "wate
 
 # %% [markdown] answer
 # About 1 kJ/mol, a factor of 1.5 in $K$. There is some luck in it: the zero-point energies
-# of H₂O and H₂ are too low by 3 and 4 kJ/mol, but one is a reactant and the other a product, so
+# of H₂O and H₂ are lower by 3 and 4 kJ/mol than with B3LYP-D4, but one is a reactant and the other a product, so
 # most of the error cancels.
 
 # %% [markdown]
 # ## How accurate is accurate enough?
 #
 # An error of 5.7 kJ/mol in $\Delta_\mathrm{r}G$ changes $K$ by a factor of 10 at 298 K. Even
-# a good density functional is often wrong by 10 kJ/mol, and here it was 36. By which factor does an
-# error of 10 kJ/mol change $K$?
-# Estimate first.
+# a good density functional is often wrong by 10 kJ/mol. By which factor does an error of
+# 10 kJ/mol change $K$? Estimate first.
 
 # %%
 my_estimate = None  # the factor, larger than 1
@@ -243,24 +310,29 @@ tl.estimate("change of K by 10 kJ/mol", my_estimate, np.exp(10000 / (R * T)), to
 # it is 56. Errors in $\Delta_\mathrm{r}G$ add up, factors in $K$ multiply.
 
 # %% [markdown]
-# ## Temperature
+# ## Where does the equilibrium change sides?
 #
-# The reaction gives off heat, so high temperature drives it back. At which temperature is
-# $K = 1$?
+# The purpose of the reaction is hydrogen. At room temperature the equilibrium is favourable: with
+# $K \approx 10^5$ it lies almost completely on the side of the products CO₂ and H₂. But the
+# reaction is then far too slow, so a plant has to heat the gas. The reaction is exothermic,
+# $\Delta_\mathrm{r}H = -41$ kJ/mol: heating shifts the equilibrium back towards CO and H₂O.
 #
-# ### Exercise: Turning point
+# **How hot may the gas become before the reactants dominate?** The limit is the temperature at
+# which $K = 1$, the *crossover temperature*.
 #
-# $K = 1$ means $\Delta_\mathrm{r}G = \Delta_\mathrm{r}H - T\Delta_\mathrm{r}S = 0$. If
-# $\Delta_\mathrm{r}H$ and $\Delta_\mathrm{r}S$ did not depend on temperature, their values
-# at 298 K would already give the answer. Compute this first guess from `wgs_best.dH` (kJ/mol)
-# and `wgs_best.dS` (J/(mol K)), and then $K$ at this temperature.
+# To find it, you need $K$ at any temperature. The next cell defines two *functions* for this, each
+# with several lines under one name. `def` starts a function, the indented lines belong to it, and
+# `return` hands back the result.
 #
-# For $K$ at any temperature, the cell defines a *function*: several lines under one name.
-# `def wgs_at(T):` starts it, the indented lines belong to it, and `return` hands back the
-# result. `wgs_at(500).K` is the equilibrium constant at 500 K.
+# - `wgs_at(T)` is the reaction at the temperature `T`; `wgs_at(500).K` is the equilibrium constant at 500 K.
+# - `converted(K)` is the percentage of CO that has reacted at equilibrium.
+#
+# The second one follows from the law of mass action. If one mole each of CO and H₂O is fed in and the fraction $x$ reacts, then
+# $K = x^2/(1-x)^2$, so $x = \sqrt{K}/(1+\sqrt{K})$.
 
 # %%
 def wgs_at(T):
+    """The water-gas shift reaction at the temperature T, with CCSD(T) energies."""
     species = {
         "CO": tl.thermochemistry(co_result, energy=co_cc.energy, T=T),
         "H2O": tl.thermochemistry(water_result, energy=water_cc.energy, T=T),
@@ -270,48 +342,74 @@ def wgs_at(T):
     return tl.Reaction("CO + H2O -> CO2 + H2", species)
 
 
-# HINT: Solve $\Delta H - T\Delta S = 0$ for $T$. $\Delta H$ is in kJ/mol and $\Delta S$ in J/(mol K): multiply $\Delta H$ by 1000.
-# HINT: The second line calls the function with your first guess, as `wgs_at(500).K` does with 500 K.
-T_guess = wgs_best.dH * 1000 / wgs_best.dS  # BLANK
-K_guess = wgs_at(T_guess).K  # BLANK
+def converted(K):
+    """Percentage of CO that has reacted at equilibrium."""
+    return 100 * np.sqrt(K) / (1 + np.sqrt(K))
 
-print(f"first guess: T = {T_guess:.0f} K, where K = {K_guess:.2f}")
+
+for temperature in [298.15, 400, 500]:
+    K = wgs_at(temperature).K
+    print(f"T = {temperature:.0f} K: K = {K:9.1f}, {converted(K):.1f} % of the CO converted")
 
 # %% [markdown]
-# Not quite 1. Find the true turning point: change `T_try` until $K = 1.00$.
+# $K$ falls quickly, but at 500 K it is still far above 1.
+#
+# ### Exercise: The crossover temperature
+#
+# A first guess can be calculated directly; afterwards you refine it.
+#
+# 1. $K = 1$ means $\Delta_\mathrm{r}G = 0$, and $\Delta_\mathrm{r}G = \Delta_\mathrm{r}H - T\Delta_\mathrm{r}S$. Solve this for $T$. Use the values at 298 K, `wgs_best.dH` (in kJ/mol) and `wgs_best.dS` (in J/(mol K)). The result is a first guess, because both change somewhat with temperature.
+# 2. Test the guess: compute $K$ at this temperature with the function `wgs_at`. A perfect guess would give 1.
 
 # %%
-T_try = 1000.0  # K: change this value and run the cell again
-print(f"T = {T_try:.0f} K: K = {wgs_at(T_try).K:.2f}")
+# HINT: From $\Delta H - T\Delta S = 0$ follows $T = \Delta H/\Delta S$. $\Delta H$ is in kJ/mol and $\Delta S$ in J/(mol K): multiply $\Delta H$ by 1000. A guess of about 1 K means that this factor is missing.
+# HINT: The second line calls the function with your first guess, as `wgs_at(500).K` does with 500 K.
+T_guess = wgs_best.dH * 1000 / wgs_best.dS  # BLANK
+print(f"first guess: T = {T_guess:.0f} K")
+
+K_guess = wgs_at(T_guess).K  # BLANK
+print(f"there K = {K_guess:.2f}")
 
 # %% [markdown]
-# The next cell uses the function to draw $\ln K$ against the temperature. You do not need to
-# understand its code. The dotted line marks the measured turning point, about 1100 K.
+# The guess is close, but $K$ is not yet 1. **Find the crossover temperature:** change `T_try` and run the
+# cell again until $K = 1.00$.
+
+# %%
+T_try = 1010.0  # K: change this value and run the cell again
+K_try = wgs_at(T_try).K
+print(f"T = {T_try:.0f} K: K = {K_try:.2f}, {converted(K_try):.0f} % of the CO converted")
+
+# %% [markdown] answer: What is the crossover temperature, and how good is it?
+# About 1150 K; measured, it is about 1100 K. Half of the CO is converted there. The first guess
+# is 140 K too low, because $\Delta_\mathrm{r}H$ and $\Delta_\mathrm{r}S$ change with temperature. An
+# error in the electronic energy shifts this temperature much further: with the B3LYP-D4 energies
+# the same calculation gives about 2600 K.
+
+# %% [markdown]
+# The next cell draws the converted percentage of CO against the temperature. You do not need to
+# understand its code.
 
 # %%
 temperatures = np.linspace(300, 2000, 35)  # K
-lnK = [wgs_at(T).lnK for T in temperatures]
+percentages = [converted(wgs_at(T).K) for T in temperatures]
 
 fig, ax = plt.subplots(figsize=(5.5, 3.4), layout="constrained")
-ax.plot(temperatures, lnK)
-ax.axhline(0, color="0.5", lw=0.8)
-ax.axvline(1100, color="0.5", lw=0.8, ls=":")
+ax.plot(temperatures, percentages)
+ax.axhline(50, color="0.5", lw=0.8)
+ax.set_ylim(0, 102)
 ax.set_xlabel("T / K")
-ax.set_ylabel("ln K");
-
-# %% [markdown] answer: Where is the turning point, and how good is it?
-# At about 1150 K; measured, it is about 1100 K. The first guess is 140 K too low, because
-# $\Delta_\mathrm{r}H$ and $\Delta_\mathrm{r}S$ change with temperature. An error in the electronic energy moves the
-# turning point much further: with the B3LYP-D4 energies the same calculation gives about 2600 K.
+ax.set_ylabel("CO converted at equilibrium / %");
 
 # %% [markdown]
-# **Question.** At room temperature the equilibrium lies almost completely on the side of
-# the products. Why does no plant run the reaction there?
+# **Question.** Plants run the reaction in two stages with two catalysts, the first at about 700 K,
+# the second at about 500 K. Read both percentages off the picture. Why two stages?
 
 # %% [markdown] answer
-# Because it is far too slow. Thermodynamics fixes where the equilibrium lies,
-# kinetics how long it takes to get there. Plants therefore use two catalytic stages: a
-# hot one, which is fast, and a cooler one with the better equilibrium.
+# At 700 K 77 % of the CO is converted at equilibrium, at 500 K 93 %. The equilibrium fixes the highest
+# possible conversion, the kinetics how long it takes to get there. The hot stage is fast and converts most
+# of the CO; the cooler one is slower, but its equilibrium lies further on the side of the products. Both
+# stages stay far below the crossover temperature.
+# (Plants also add more steam than needed, which shifts the equilibrium further.)
 
 # %% [markdown]
 # ## Two isomers: 2-butene
@@ -322,8 +420,7 @@ ax.set_ylabel("ln K");
 # double bond, in (E) on opposite sides. SMILES describes the sides with `/` and `\`. The `r` before
 # the quotes makes Python read the backslash as it is written.
 #
-# Which isomer is more stable? Look at the structure of (Z), and write down your guess for
-# the share of (E) in the equilibrium mixture at 298 K.
+# Which isomer is more stable, and by how much? Look at the structure of (Z).
 
 # %%
 z_butene = tl.Molecule.from_smiles(r"C/C=C\C", name="(Z)-2-butene")
@@ -334,27 +431,32 @@ z_thermo = tl.thermochemistry(z_result)
 e_thermo = tl.thermochemistry(e_result)
 viz.view(z_result)
 
-# %%
-my_estimate = None  # per cent of (E), between 0 and 100
-
 # %% [markdown]
-# ### Exercise: The share of (E)
+# ### Exercise: The equilibrium mixture
 #
-# Build the reaction from `z_thermo` and `e_thermo`. For a reaction of A to B, the line would be
-# `tl.Reaction("A -> B", {"A": a_thermo, "B": b_thermo})`. Then compute the share of (E) in
-# per cent from $K = x_E/(1 - x_E)$.
+# What percentage of the molecules is (E) at 298 K?
+#
+# 1. Write your estimate, a number between 0 and 100, in place of `None`.
+# 2. Build the reaction from `z_thermo` and `e_thermo`. For a reaction of A to B, the line would be `tl.Reaction("A -> B", {"A": a_thermo, "B": b_thermo})`.
+# 3. Compute the percentage of (E) from $K = x_E/(1 - x_E)$.
 
 # %%
+my_estimate = None  # percentage of (E), between 0 and 100
+
 # HINT: Replace A by Z and B by E, in the equation and in the curly braces.
 # HINT: Solve $K = x_E/(1 - x_E)$ for $x_E$: the result is $K/(1 + K)$. $K$ is `butene.K`. Multiply by 100.
 butene = tl.Reaction("Z -> E", {"Z": z_thermo, "E": e_thermo})  # BLANK
-share_E = 100 * butene.K / (1 + butene.K)  # BLANK
+percentage_E = 100 * butene.K / (1 + butene.K)  # BLANK
 
-tl.estimate("share of (E)-2-butene", my_estimate, share_E, "%")
+tl.estimate("percentage of (E)-2-butene", my_estimate, percentage_E, "%")
+
+# %% [markdown] answer: Comparison with the measurement
+# GFN2-xTB gives $\Delta_\mathrm{r}G = -4.4$ kJ/mol, or 85.5 % (E). Measured are $-2.9$ kJ/mol, or
+# 76 % (E): the two methyl groups on the same side of (Z) come too close to each other.
 
 # %% [markdown]
-# Measured: $\Delta_\mathrm{r}G = -2.9$ kJ/mol, which is 76 % (E). GFN2-xTB missed the water-gas
-# shift reaction by 230 kJ/mol, and here it misses by 1.5 kJ/mol: it gives $-4.4$ kJ/mol, or 85.5 % (E).
+# GFN2-xTB missed the water-gas shift reaction by 230 kJ/mol. Here it misses the measured
+# $\Delta_\mathrm{r}G$ by only 1.5 kJ/mol.
 #
 # **Question.** Why does the same method work so much better here?
 
@@ -364,8 +466,8 @@ tl.estimate("share of (E)-2-butene", my_estimate, share_E, "%")
 # differences between similar molecules.
 
 # %% [markdown]
-# With the electronic energy under control, another problem appears. Look at the softest
-# vibration of (Z)-2-butene:
+# With the electronic energy under control, another problem appears. Look at the vibration of
+# (Z)-2-butene with the lowest wavenumber:
 
 # %%
 print(f"{z_result.frequencies[0]:.0f} cm⁻¹")
@@ -373,7 +475,8 @@ viz.view(z_result, mode=0)
 
 # %% [markdown]
 # Is this a vibration at all? The methyl groups turn, and the harmonic oscillator is a
-# doubtful model for that. Soft modes carry much entropy, and Parts 3 and 4 are about them.
+# doubtful model for that. Modes with a low wavenumber, called *soft* modes, contribute much
+# entropy. Parts 3 and 4 are about them.
 
 # %% [markdown]
 # ### Exercise: Pressure (optional)
@@ -436,11 +539,92 @@ print(f"directly:       ΔH = {wgs_at(300).dH:.1f} kJ/mol")
 # %% [markdown]
 # ## Going further (open)
 #
-# - **Four butenes.** Add 1-butene (`C=CCC`) and isobutene (`C=C(C)C`) to the two 2-butenes and compute the equilibrium composition of the mixture at 300 K and at 700 K (GFN2-xTB). Which isomer dominates, and how does the composition shift with temperature? Measurements find isobutene to be the most stable isomer. Which of your numbers would you trust least?
-# - **Your own sequence of methods.** For an isomer pair of your choice (HCN and HNC `[C-]#[NH+]`; ethanol and dimethyl ether; acetaldehyde and vinyl alcohol `C=CO`) compare GFN2-xTB with a density functional (`engine="pyscf"`, for example `method="b3lyp-d4/def2-svp"`; a few minutes) and, for the smallest molecules, a CCSD(T) single point (`tl.singlepoint(..., engine="pyscf", method="ccsd(t)/cc-pvtz")`). How large are the differences between the levels?
-# - **Pressure and yield.** For the ammonia synthesis, compute the equilibrium mole fraction of NH₃ in a stoichiometric mixture as a function of total pressure at 700 K from your $K$. You need the law of mass action for partial pressures and a root finder (`scipy.optimize.brentq`).
+# The questions are independent of each other. Below each one, *Notes* contain a first line of code,
+# the result and its explanation.
+#
+# ### Four butenes
+#
+# Add 1-butene (`C=CCC`) and isobutene (`C=C(C)C`) to the two 2-butenes and compute the composition
+# of the equilibrium mixture at 300 K and at 700 K with GFN2-xTB. Which isomer dominates, and how
+# does the composition change with temperature?
 
-# %% [markdown] answer: Notes on these questions
-# Butenes: the 2-butenes and isobutene lie within a few kJ/mol, so the ranking is
-# within the error of any cheap method; 1-butene needs its conformers (Part 5), and
-# all four have methyl rotors (Part 4).
+# %% [markdown] answer: Notes: Four butenes
+# **Start.** Set `T = 300`, later `T = 700`. The loop takes the best structure of each isomer and
+# collects the four values of $G$; the fractions are Boltzmann factors divided by their sum:
+#
+# ```python
+# G = []
+# for smiles in ["C=C(C)C", "C/C=C/C", r"C/C=C\C", "C=CCC"]:
+#     best = tl.conformers(tl.Molecule.from_smiles(smiles)).lowest
+#     G.append(tl.thermochemistry(tl.optfreq(best), T=T).G)
+# G = np.array(G)  # kJ/mol
+# factors = np.exp(-(G - G.min()) * 1000 / (R * T))
+# print(100 * factors / factors.sum())
+# ```
+#
+# **Result** in percent:
+#
+# | $T$ / K | isobutene | (E)-2-butene | (Z)-2-butene | 1-butene |
+# |---|---|---|---|---|
+# | 300 | 77 | 20 | 3 | 0 |
+# | 700 | 51 | 26 | 21 | 2 |
+#
+# **Explanation.** Isobutene has the lowest energy, as measurements confirm. Heating makes the
+# mixture more even, because energy differences count less compared with $k_\mathrm{B}T$. The numbers
+# themselves are uncertain: isobutene and (E)-2-butene differ by only 3 kJ/mol, which is less than
+# the error of the method. All four have methyl groups that turn (Part 4), and 1-butene has several
+# conformers (Part 5).
+
+# %% [markdown]
+# ### Comparing methods
+#
+# Take a pair of isomers and compare GFN2-xTB, DFT and CCSD(T): hydrogen cyanide (`C#N`) and
+# isocyanide (`[C-]#[NH+]`), ethanol (`CCO`) and dimethyl ether (`COC`), or acetaldehyde (`CC=O`)
+# and vinyl alcohol (`C=CO`). How far apart are the methods? Which pair is the easiest?
+
+# %% [markdown] answer: Notes: Comparing methods
+# **Start.** DFT with a small basis set:
+# `tl.optfreq(molecule, engine="pyscf", method="b3lyp-d4/def2-svp")`. Then the CCSD(T) energy at
+# this geometry: `tl.singlepoint(dft_result, engine="pyscf", method="ccsd(t)/cc-pvtz")`. HCN takes
+# seconds, the other pairs several minutes.
+#
+# **Result.** Difference of the electronic energies, second minus first isomer, in kJ/mol:
+#
+# | Pair | GFN2-xTB | B3LYP-D4/def2-SVP | CCSD(T)/cc-pVTZ |
+# |---|---|---|---|
+# | HCN → HNC | 84 | 57 | 62 |
+# | ethanol → dimethyl ether | 15 | 37 | 50 |
+# | acetaldehyde → vinyl alcohol | 39 | 54 | 48 |
+#
+# **Explanation.** All methods agree on the more stable isomer. GFN2-xTB misses CCSD(T) by 9 to
+# 34 kJ/mol, DFT with the small basis set by 5 to 13 kJ/mol. All three pairs exchange bonds of
+# different kinds, for example C–C and O–H for C–O and C–H. Compare with the 2-butenes, where all
+# bonds are the same and GFN2-xTB is within 2 kJ/mol of the measurement.
+
+# %% [markdown]
+# ### Pressure and yield
+#
+# Ammonia plants work at about 700 K and 200 bar. Compute the mole fraction of NH₃ at equilibrium
+# at 700 K for pressures from 1 to 1000 bar, starting from N₂ and H₂ in the ratio 1 : 3.
+
+# %% [markdown] answer: Notes: Pressure and yield
+# **Start.** If $x$ is the mole fraction of NH₃, then N₂ has $(1-x)/4$ and H₂ $3(1-x)/4$. With the
+# pressure $p$ in bar the law of mass action reads
+#
+# $$K = \frac{(x\,p)^2}{\frac{1-x}{4}\,p\,\left(\frac{3(1-x)}{4}\,p\right)^3} .$$
+#
+# $K$ at 700 K comes from a function such as `ammonia_at`, with `T=700` in each
+# `tl.thermochemistry`. `scipy.optimize.brentq(f, 1e-9, 1 - 1e-9)` finds the $x$ at which a function
+# `f(x)` is zero; take the right-hand side minus $K$.
+#
+# **Result.** $K = 3.0\times10^{-5}$ with the density functional data, and
+#
+# | $p$ / bar | 1 | 10 | 100 | 200 | 300 | 1000 |
+# |---|---|---|---|---|---|---|
+# | NH₃ / % | 0.2 | 1.7 | 13 | 22 | 28 | 48 |
+#
+# The tabulated $K$ is about $9\times10^{-5}$, so the true percentages are higher.
+#
+# **Explanation.** Four molecules become two, so pressure favours ammonia. At 298 K
+# $K$ would be about $5\times10^4$, but the reaction is too slow there, the same conflict as for
+# the water-gas shift reaction. Plants remove the ammonia and feed the remaining gas back in.

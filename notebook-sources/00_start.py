@@ -56,13 +56,13 @@ ammonia = tl.Molecule.from_smiles(ammonia_smiles, name="ammonia")
 ammonia_result = tl.optfreq(ammonia)
 ammonia_thermo = tl.thermochemistry(ammonia_result)
 
-print(f"methane: S = {methane_thermo.S:.1f} J/(mol K), tabulated 186.3")
-print(f"ammonia: S = {ammonia_thermo.S:.1f} J/(mol K), tabulated 192.8")
-print(f"water:   S = {water_thermo.S:.1f} J/(mol K), tabulated 188.8")
+print(f"methane: S = {methane_thermo.S:.1f} J/(mol K)")
+print(f"ammonia: S = {ammonia_thermo.S:.1f} J/(mol K)")
+print(f"water:   S = {water_thermo.S:.1f} J/(mol K)")
 
 # %% [markdown]
-# Is this the order you wrote down? Methane has the most atoms and the smallest
-# entropy. The next cell splits the three entropies into the contributions of the
+# The tabulated values are 186.3 (methane), 192.8 (ammonia) and 188.8 J/(mol K) (water). Is
+# this the order you wrote down? Methane has the most atoms and the smallest entropy. The next cell splits the three entropies into the contributions of the
 # partition function; you do not need to understand its code.
 
 # %%
@@ -76,7 +76,7 @@ tl.viz.contributions(methane_thermo, ammonia_thermo, water_thermo, quantity="S")
 # %% [markdown] answer
 # Because of its symmetry. Methane is a regular tetrahedron: 12 rotations, the
 # identity included, turn it into itself; for ammonia there are 3, for water 2.
-# Orientations that differ only by such a rotation are the same state and are
+# Orientations that differ only by such a rotation are indistinguishable and are
 # counted once, so the rotational partition function is divided by the symmetry
 # number $\sigma$ = 12, 3 or 2. The other contributions differ little: translation
 # depends only on the mass and varies by 1.4 J/(mol K) between the three gases, and

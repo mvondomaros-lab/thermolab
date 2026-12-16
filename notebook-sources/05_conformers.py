@@ -7,9 +7,9 @@
 # **Goal.** Compute the entropy of n-hexane, compare it with the measurement, and find
 # out what the calculation misses. After this part you can
 #
-# - compute the populations and the free energy of a conformer ensemble,
-# - explain what mirror images and symmetry numbers do to the populations,
-# - estimate the error of describing a flexible molecule by one structure.
+# - test the suspects for a missing entropy,
+# - calculate the free energy of a mixture,
+# - say when one structure is not enough.
 #
 # The first cell loads NumPy, ThermoLab with its picture module `viz`, and
 # `R` $= N_\mathrm{A}k_\mathrm{B}$ for values per mole.
@@ -40,6 +40,19 @@ hexane_thermo = tl.thermochemistry(hexane_best, vib="grimme")
 print(f"calculated: S = {hexane_thermo.S:.1f} J/(mol K)")
 print("measured:   S = 388.8 J/(mol K)")
 viz.view(hexane_best)
+
+# %% [markdown] answer: Under the hood: what tl.conformers does
+# `tl.conformers` works in three steps.
+#
+# 1. The chemistry library RDKit builds starting structures from the SMILES, with torsion angles
+#    drawn from those found in crystal structures. The number grows with the rotatable bonds: for
+#    hexane 97 are requested, and 19 remain after nearly identical ones are removed.
+# 2. xtb optimises each of them, as in a terminal with `xtb start.xyz --opt tight --gfn 2`.
+# 3. Two minima count as one if their energies agree within 0.2 kJ/mol and their moments of
+#    inertia within 1 %. A conformer and its mirror image agree in both, so one of each pair is
+#    kept. Minima more than 25 kJ/mol above the lowest one are dropped.
+#
+# The result is a sample: a minimum that none of the starting structures leads to is missing.
 
 # %% [markdown]
 # 28 J/(mol K) are missing. At 298 K, $T\Delta S$ = 8.5 kJ/mol: a factor of 30 in any
@@ -74,8 +87,8 @@ print(f"minima found:   {n_minima}")
 # The structure. The all-anti chain has the point group $C_{2h}$, so $\sigma = 2$ is right;
 # $\sigma = 1$ would be wrong and would still add only 5.8 J/(mol K). The vibrational model
 # changes $S$ by 5 J/(mol K). But the search found 10 minima, and the calculation used one
-# of them. Hexane is not one structure but a mixture of conformers, and the next section
-# works out what such a mixture does, for the simplest case.
+# of them. Hexane is a mixture of conformers. The next section works out what such a mixture
+# does, for the simplest case.
 
 # %% [markdown]
 # ## n-Butane, well by well
@@ -102,18 +115,19 @@ viz.torsion(scan_angles, scan_energies);
 #
 # $$p_c = \frac{e^{-G_c/(N k_\mathrm{B}T)}}{\sum_{c'} e^{-G_{c'}/(N k_\mathrm{B}T)}} .$$
 #
-# Read off how much higher the gauche wells lie. Estimate the share of gauche molecules
-# at 298 K, both gauche forms together, in per cent.
-#
 # `tl.refine` runs the chain of Part 1 for every conformer of a search and gives each its
 # $G_c$, with the quasi-RRHO model of Part 3 for the vibrations.
+#
+# **Estimate the percentage of gauche butane** at 298 K: the molecules in both gauche wells
+# together, in percent. Read off the picture how much higher the gauche wells lie, and compare
+# with the dashed line, $k_\mathrm{B}T$ per molecule, 2.48 kJ/mol per mole.
 
 # %%
 butane_search = tl.conformers(butane)
 butane_ensemble = tl.refine(butane_search)
 
-my_estimate = None  # per cent gauche
-tl.estimate("share of gauche butane", my_estimate, 100 * butane_ensemble.populations[1], "%")
+my_estimate = None  # percentage of gauche, between 0 and 100
+tl.estimate("percentage of gauche butane", my_estimate, 100 * butane_ensemble.populations[1], "%")
 
 # %% [markdown] answer: How to estimate it
 # The gauche wells lie about 2.5 kJ/mol higher, which is about $N k_\mathrm{B}T$. Each
@@ -134,22 +148,25 @@ butane_ensemble.table()
 #
 # ### Exercise: Butane by hand
 #
-# Reproduce the share of gauche and the free energy of the ensemble. With $G$ measured
-# from anti, the Boltzmann factor of anti is 1, that of each gauche well
-# $e^{-(G_\text{gauche} - G_\text{anti})/(N k_\mathrm{B}T)}$. Their sum `total` counts the
-# gauche well twice. Then
+# Where do the populations in the table come from, and what is the free energy of the whole
+# ensemble? Both follow from one number, `dG_gauche` $= G_\text{gauche} - G_\text{anti}$.
+# Measured from anti, the Boltzmann factor of anti is 1. `RT` is $N k_\mathrm{B}T$ for one mole.
 #
-# $$p_\text{gauche, both} = \frac{2\,e^{-(G_\text{gauche} - G_\text{anti})/(N k_\mathrm{B}T)}}{\text{total}},\qquad G - G_\text{anti} = -N k_\mathrm{B}T\ln(\text{total}) .$$
+# The first lines repeat your estimate with the exact number: `factor_gauche` is the Boltzmann factor
+# of one gauche well, `total` adds the factors of all three wells, and `p_gauche` is the fraction of
+# molecules in both gauche wells. Write the last line, the free energy of the ensemble measured from
+# anti:
+#
+# $$G - G_\text{anti} = -N k_\mathrm{B}T\ln(\text{total}) .$$
 
 # %%
 dG_gauche = butane_ensemble.relative[1]  # G_gauche - G_anti in kJ/mol
 RT = R * T / 1000  # N k_B T for one mole, in kJ/mol
 
-# HINT: The Boltzmann factor is `np.exp(...)` of minus `dG_gauche` divided by `RT`.
-# HINT: The share is twice the gauche factor divided by `total`. The free energy is minus `RT` times `np.log(total)`.
-factor_gauche = np.exp(-dG_gauche / RT)  # BLANK
+# HINT: $N k_\mathrm{B}T$ is `RT`, and the natural logarithm is `np.log`. Do not forget the minus sign.
+factor_gauche = np.exp(-dG_gauche / RT)
 total = 1.0 + 2 * factor_gauche  # anti, gauche(+), gauche(−)
-p_gauche = 2 * factor_gauche / total  # BLANK
+p_gauche = 2 * factor_gauche / total
 dG_ensemble = -RT * np.log(total)  # BLANK
 
 print(f"by hand:   gauche {100 * p_gauche:.1f} %, G − G_anti = {dG_ensemble:.2f} kJ/mol")
@@ -161,8 +178,8 @@ print(f"ThermoLab: gauche {100 * butane_ensemble.populations[1]:.1f} %, G − G_
 # The ensemble lies 1.26 kJ/mol *below* anti, its best conformer, although the gauche
 # conformers lie higher.
 #
-# **Question.** Why can adding conformers of higher $G_c$ only lower $G$, and by how much
-# at most?
+# **Question.** Why does $G$ always fall when further conformers are taken into account, even if their
+# $G_c$ is higher? By how much at most?
 
 # %% [markdown] answer
 # Every conformer adds states to the partition function, $q = \sum_c q_c$, so $q$ grows
@@ -185,8 +202,8 @@ print(f"ThermoLab: gauche {100 * butane_ensemble.populations[1]:.1f} %, G − G_
 # ### Temperature
 #
 # Heating shifts the population towards gauche. **Find the temperature** at which half
-# of the molecules are gauche: change `T_try` and run the cell again until the share
-# is 50.0 %. `tl.refine(..., T=T_try)` evaluates the conformers at this temperature.
+# of the molecules are gauche: change `T_try` and run the cell again until the percentage
+# of gauche is about 50 %. `tl.refine(..., T=T_try)` evaluates the conformers at this temperature.
 
 # %%
 T_try = 300.0  # K: change this value and run the cell again
@@ -243,8 +260,9 @@ print("measured:       S = 388.8 J/(mol K)")
 # %% [markdown]
 # The ensemble recovers 20 of the 28 missing J/(mol K): the conformational entropy, and a
 # little more because all-anti has $\sigma = 2$, while six of the nine other conformers have
-# $\sigma = 1$. 8 J/(mol K), or 2.4 kJ/mol in $T S$, remain. Each torsion is still treated as a harmonic vibration inside its well, and
-# the two methyl groups as well; Part 4 showed what such rotors can carry.
+# $\sigma = 1$. 8 J/(mol K), or 2.4 kJ/mol in $T S$, remain. Each torsion is still treated as a
+# vibration inside its well, and so are the two methyl groups; Part 4 showed how much such
+# rotors contribute.
 #
 # **Question.** $T$ times the entropy gained is 6 kJ/mol, but $G$ falls by only 3.4 kJ/mol.
 # Where does the difference go?
@@ -258,13 +276,13 @@ print("measured:       S = 388.8 J/(mol K)")
 tl.budget.add("lowest conformer instead of ensemble", hexane_ensemble.G_min - hexane_ensemble.G, "n-hexane", part=5)
 
 # %% [markdown]
-# ## When the method decides: 1,2-difluoroethane
+# ## Two fluorine atoms: 1,2-difluoroethane
 #
 # Replace one hydrogen atom on each carbon of ethane by fluorine. In the anti conformer
 # the two fluorine atoms are far apart and the two C–F bond dipoles point in opposite
-# directions. Decide which conformer you expect lower, then run the cell.
-# `tl.refine(tl.conformers(...))` does search and refinement in one line; the inner call
-# runs first.
+# directions. **Decide** which conformer you expect lower, anti or gauche, and write it down;
+# then run the cell. `tl.refine(tl.conformers(...))` does search and refinement in one line;
+# the inner call runs first.
 
 # %%
 difluoroethane = tl.Molecule.from_smiles("FCCF", name="1,2-difluoroethane")
@@ -272,10 +290,10 @@ dfe_xtb = tl.refine(tl.conformers(difluoroethane))
 print(f"GFN2-xTB: anti {dfe_xtb.populations[0]:.2f}, gauche {dfe_xtb.populations[1]:.2f}")
 
 # %% [markdown]
-# GFN2-xTB agrees with the intuition: mostly anti. Measurements find the opposite: gauche
-# lies 2.4–3.4 kJ/mol *below* anti, the *gauche effect*.
+# Conformers differ by a few kJ/mol, so the method that supplies their energies matters. The
+# next exercise repeats the comparison with density functional theory.
 #
-# ### Exercise: The gauche effect with DFT
+# ### Exercise: The same conformers with DFT
 #
 # The reference data contain both conformers optimised with B3LYP-D4/def2-TZVP. An
 # ensemble can be built from any list of members and their free energies:
@@ -283,8 +301,10 @@ print(f"GFN2-xTB: anti {dfe_xtb.populations[0]:.2f}, gauche {dfe_xtb.populations
 # `tl.Ensemble([member_1, member_2], [G_1, G_2], T, degeneracies=[1, 2])`
 #
 # Square brackets make a list; `degeneracies` says how often each member counts (the column
-# *counted* of the table). The line is written out for this case. Complete the thermochemistry
-# of gauche and the factors `counted`: one number for anti, one for gauche.
+# *counted* of the table). In the cell this line is written out with the names of this case.
+#
+# 1. Compute the thermochemistry of gauche, as the line above it does for anti.
+# 2. Set `counted`: how often anti counts, and how often gauche counts.
 
 # %%
 anti_dft = tl.reference.load("anti-1,2-difluoroethane")
@@ -302,9 +322,11 @@ dfe_dft = tl.Ensemble(
 print(f"B3LYP-D4: anti {dfe_dft.populations[0]:.2f}, gauche {dfe_dft.populations[1]:.2f}")
 
 # %% [markdown]
-# DFT gets the gauche effect: 91 % gauche. GFN2-xTB puts gauche 4.0 kJ/mol above anti,
-# DFT 4.0 kJ/mol below: an error of 8 kJ/mol, enough to turn the populations upside down.
-# Conformers differ by a few $k_\mathrm{B}T$, so their energies need a good method.
+# DFT finds 91 % gauche, GFN2-xTB 29 %. Measurements agree with DFT: gauche lies 2.4–3.4 kJ/mol
+# *below* anti, the *gauche effect*. In the usual explanation, each C–H bond in the gauche
+# conformer lies opposite a C–F bond and donates electron density into its empty antibonding
+# orbital. GFN2-xTB puts gauche 4.0 kJ/mol above anti, DFT 4.0 kJ/mol below: an error of
+# 8 kJ/mol, enough to turn the populations upside down.
 
 # %%
 dG_gauche_xtb = dfe_xtb.free_energies[1] - dfe_xtb.free_energies[0]
@@ -312,16 +334,87 @@ dG_gauche_dft = gauche_dft_thermo.G - anti_dft_thermo.G
 tl.budget.add("conformer energies: GFN2-xTB instead of DFT", dG_gauche_xtb - dG_gauche_dft, "1,2-difluoroethane", part=5)
 
 # %% [markdown]
-# ## Which conformer is the lowest? 1,2-ethanediol
+# The error budget so far:
+
+# %%
+tl.budget.plot();
+
+# %% [markdown]
+# ## What to take away
 #
-# Ethane-1,2-diol, HO–CH₂–CH₂–OH, has three conformers. The menu shows them under the
-# letters A, B and C, in no particular order. Look at each one and decide which has the
-# lowest $G$. You do not need to understand the code of this cell.
+# - A flexible molecule is an ensemble. Its best structure alone missed 20 J/(mol K) of the entropy of hexane.
+# - The $G$ of the ensemble lies below that of its best conformer, by at most $N k_\mathrm{B}T\ln W$ for $W$ conformers.
+# - Averaging the $G_c$ is wrong: it leaves out $-T S_\text{conf}$.
+# - A conformer with a distinct mirror image counts twice.
+# - Conformers differ by a few kJ/mol, so an error of a few kJ/mol in the electronic energy turns the populations upside down.
+
+# %% [markdown]
+# ## Going further (open)
+#
+# The questions are independent of each other. Below each one, *Notes* contain a first line of code,
+# the result and its explanation.
+#
+# ### Symmetry inside the ensemble
+#
+# In the table of hexane (`hexane_ensemble.table()`), conformer 3 is more populated than all-anti,
+# although its $G_c$ is 1.0 kJ/mol higher. Which column explains that?
+
+# %% [markdown] answer: Notes: Symmetry inside the ensemble
+# **Start.** `hexane_ensemble.table()`
+#
+# **Result.** All-anti (#1): $G_c - G_\text{min} = 0$, counted once, $p = 0.25$. Conformer 3:
+# $1.01$ kJ/mol, counted twice, $p = 0.33$.
+#
+# **Explanation.** The column *counted*. Conformer 3 has no symmetry ($C_1$), and its mirror image is
+# a second minimum with the same $G_c$. Its two wells together have the Boltzmann factor
+# $2\,e^{-1.01/2.48} = 1.33$ against 1 for all-anti, and indeed $0.33/0.25 = 1.33$. The symmetry
+# numbers are already part of $G_c$: $\sigma = 1$ instead of 2 lowers $G_c$ of conformer 3 by
+# $N k_\mathrm{B}T\ln 2 = 1.7$ kJ/mol.
+
+# %% [markdown]
+# ### Scaling
+#
+# Extend the alkanes to heptane (`CCCCCCC`) and octane. Does $G_\text{min} - G$ per C–C–C–C torsion
+# stay constant? How do the number of minima and the computing time grow? Where would this approach
+# end?
+
+# %% [markdown] answer: Notes: Scaling
+# **Start.** `octane = tl.refine(tl.conformers(tl.Molecule.from_smiles("CCCCCCCC")))`, then
+# `octane.G_min - octane.G` and `len(octane)`. `import time` and `time.time()` before and after the
+# line measure the time.
+#
+# **Result.**
+#
+# | | butane | pentane | hexane | heptane | octane |
+# |---|---|---|---|---|---|
+# | C–C–C–C torsions | 1 | 2 | 3 | 4 | 5 |
+# | minima found | 2 | 4 | 10 | 24 | 57 |
+# | $G_\text{min} - G$ / kJ/mol | 1.26 | 2.23 | 3.44 | 4.84 | 5.89 |
+# | per torsion / kJ/mol | 1.26 | 1.11 | 1.15 | 1.21 | 1.18 |
+#
+# Search and refinement took a few seconds up to hexane, about 20 s for heptane and about 1 min for
+# octane. For octane ThermoLab warns that one structure has a small imaginary mode, which it
+# leaves out.
+#
+# **Explanation.** Each torsion lowers $G$ by about 1.2 kJ/mol, as if the torsions were independent.
+# The number of minima grows by a factor of about 2.4 per torsion, less than 3, because mirror images
+# count once and some combinations of gauche torsions push the chain into itself. The time grows with
+# the number of minima. A list of all conformers therefore ends at ten to fifteen torsions; beyond
+# that, ensembles are sampled with molecular dynamics.
+
+# %% [markdown]
+# ### Which conformer of ethanediol is the lowest?
+#
+# For ethane-1,2-diol, HO–CH₂–CH₂–OH, the search finds three conformers. The menu shows them
+# under the letters A, B and C, ordered by the distance between the oxygen atoms. Look at each one and decide which has
+# the lowest $G$. A dashed line marks a hydrogen bond. You do not need to understand the code.
 
 # %%
 diol = tl.Molecule.from_smiles("OCCO", name="1,2-ethanediol")
 diol_search = tl.conformers(diol)
-letters = {"A": 2, "B": 0, "C": 1}
+# the letters follow the distance between the two oxygen atoms
+order = sorted(range(3), key=lambda i: diol_search.members[i].molecule.distance(0, 3))
+letters = dict(zip("ABC", order))
 
 
 @viz.sliders(conformer=["A", "B", "C"])
@@ -338,43 +431,62 @@ for letter in "ABC":
     print(f"{letter}: G_c − G_min = {diol_ensemble.relative[letters[letter]]:.1f} kJ/mol, p = {diol_ensemble.populations[letters[letter]]:.2f}")
 
 # %% [markdown]
-# **Question.** What makes B the lowest conformer?
+# What makes the lowest conformer more stable than the other two? Compare the
+# three structures in the menu above.
 
-# %% [markdown] answer
-# An intramolecular hydrogen bond. B is gauche about the C–C bond, which brings the two
-# oxygen atoms close, and one O–H group points to the other oxygen atom (H···O 2.4 Å).
-# C is gauche as well, but both hydrogen atoms stay 2.9 Å from the other oxygen atom; A is anti,
-# with the oxygen atoms far apart.
-
-# %% [markdown]
-# The error budget so far:
-
-# %%
-tl.budget.plot();
+# %% [markdown] answer: Notes: Ethanediol
+# B is the lowest, because of an intramolecular hydrogen bond. B is gauche about the C–C bond,
+# which brings the two oxygen atoms close, and one O–H group points to the other oxygen atom
+# (H···O 2.4 Å). A is gauche as well, but both hydrogen atoms stay 2.9 Å from the other oxygen
+# atom; C is anti, with the oxygen atoms far apart.
 
 # %% [markdown]
-# ## What to take away
+# ### A ring
 #
-# - A flexible molecule is an ensemble. Its best structure alone missed 20 J/(mol K) of the entropy of hexane.
-# - The $G$ of the ensemble lies below that of its best conformer, by at most $N k_\mathrm{B}T\ln W$ for $W$ conformers.
-# - Averaging the $G_c$ is wrong: it leaves out $-T S_\text{conf}$.
-# - A conformer with a distinct mirror image counts twice.
-# - Conformers differ by a few kJ/mol, so an error of a few kJ/mol in the electronic energy turns the populations upside down.
-#
-# ## Going further (open)
-#
-# - **Scaling.** Extend the alkanes to heptane and octane. Does $G_\text{min} - G$ per torsion stay constant? Measure how the computing time grows. Where would this approach end?
-# - **Butane, described twice.** Part 4 treated a torsion as one hindered rotor covering all its wells; here each well is a conformer with a harmonic torsion. Do both for the C–C–C–C torsion of butane and compare the two free energies. Why must you not combine the conformer sum with the hindered rotor for the same torsion?
-# - **A ring.** Methylcyclohexane (`CC1CCCCC1`) has an axial and an equatorial chair; the measured free energy difference is 7.3 kJ/mol. What do you get? Does the search find twist-boat forms, and are they populated?
-# - **Symmetry inside the ensemble.** In the table of hexane (`hexane_ensemble.table()`), conformer 3 is more populated than all-anti, although its $G_c$ is 1.0 kJ/mol higher. Which column explains that?
-# - **Your own molecule.** Diethyl ether (`CCOCC`), glycine (`NCC(=O)O`) or a molecule of your choice: how many conformers lie within 10 kJ/mol, and which interaction decides the lowest one?
-# - **Does the method change the ensemble?** Recompute the electronic energies of the hexane conformers with a density functional (`tl.singlepoint(member, engine="pyscf", method="b3lyp-d4/def2-svp")`) and rebuild the ensemble with `tl.Ensemble`. How much do the populations change?
+# Methylcyclohexane (`CC1CCCCC1`) has a chair with the methyl group equatorial and one with it axial;
+# the measured free energy difference is 7.3 kJ/mol. What do you get? Does the search find
+# twist-boat forms, and are they populated?
 
-# %% [markdown] answer: Notes on these questions
-# Scaling: the number of conformers triples per torsion, so a list of all conformers
-# ends at ten to fifteen torsions; beyond that, ensembles are sampled with molecular
-# dynamics. Butane: the hindered rotor over 360° already contains all three wells;
-# adding the conformer sum would count them twice. The two descriptions agree within a
-# fraction of a kJ/mol when the barriers are several $k_\mathrm{B}T$. Symmetry: conformer 3
-# is *counted* twice, and $2\,e^{-1.0/2.48} = 1.3$. The symmetry numbers are already part of
-# $G_c$. 
+# %% [markdown] answer: Notes: A ring
+# **Start.** `ring = tl.Molecule.from_smiles("CC1CCCCC1")`, `ring_search = tl.conformers(ring)`, then
+# `tl.refine(ring_search).table()`; `viz.view(ring_search.members[1])` shows a member.
+#
+# **Result.** The search finds the equatorial chair and two twist-boat forms, 21.8 and 22.5 kJ/mol
+# higher, but no axial chair. With 100 starting structures,
+# `tl.conformers(ring, number=100)`, the axial chair appears 7.2 kJ/mol above the equatorial
+# one, with a population of 5 %. The two twist-boat forms together have 0.03 %.
+#
+# **Explanation.** The number of starting structures grows with the rotatable bonds. Bonds in a ring
+# and bonds to a methyl group do not count, so 11 are requested for methylcyclohexane, and none of
+# them led to the axial chair. A conformer search is a sample: check that the conformers you expect are there. The
+# twist-boat forms lie about $9\,N k_\mathrm{B}T$ above the chair and contribute nothing at 298 K.
+
+# %% [markdown]
+# ### Does the method change the ensemble?
+#
+# Recompute the electronic energies of the hexane conformers with a density functional and rebuild
+# the ensemble with `tl.Ensemble`. How much do the populations and $G_\text{min} - G$ change?
+
+# %% [markdown] answer: Notes: Does the method change the ensemble?
+# **Start.** The GFN2-xTB thermal contributions with a DFT energy, as in Part 2 (about 1.5 minutes):
+#
+# ```python
+# dft_members = []
+# for member in hexane_search.members:
+#     result = tl.optfreq(member)
+#     dft = tl.singlepoint(result, engine="pyscf", method="b3lyp-d4/def2-svp")
+#     dft_members.append(tl.thermochemistry(result, vib="grimme", energy=dft.energy))
+# hexane_dft = tl.Ensemble(dft_members, [m.G for m in dft_members], T, degeneracies=hexane_ensemble.degeneracies)
+# ```
+#
+# **Result.** Populations of the four conformers that change most, and the ensemble:
+#
+# | | #1 (all-anti) | #3 | #6 | #8 | $G_\text{min} - G$ / kJ/mol | $S_\text{conf}$ / J/(mol K) |
+# |---|---|---|---|---|---|---|
+# | GFN2-xTB | 0.25 | 0.33 | 0.08 | 0.02 | 3.4 | 19.0 |
+# | B3LYP-D4 | 0.18 | 0.30 | 0.15 | 0.07 | 4.2 | 20.3 |
+#
+# **Explanation.** B3LYP-D4 puts most conformers with gauche torsions lower relative to all-anti
+# than GFN2-xTB does, conformer 8 by 4 kJ/mol. The populations shift towards the folded chains, but
+# $G$ of the ensemble changes by only 0.8 kJ/mol, because the population is spread over many
+# conformers. In 1,2-difluoroethane, one energy difference decided everything.

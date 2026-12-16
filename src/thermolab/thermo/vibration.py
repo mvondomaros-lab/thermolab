@@ -34,7 +34,7 @@ def oscillator_lnq(wavenumber, T):
 def oscillator_energy(wavenumber, T):
     """Mean energy h nu (1/2 + 1/(e^x - 1)), zero-point energy included."""
     x = vibrational_temperature(wavenumber) / T
-    return K_B * T * x * (0.5 + 1 / np.expm1(x))
+    return K_B * T * x * (0.5 + 1 / np.expm1(np.minimum(x, 700)))
 
 
 def oscillator_entropy(wavenumber, T):
@@ -43,7 +43,7 @@ def oscillator_entropy(wavenumber, T):
     Diverges logarithmically as the wavenumber goes to zero.
     """
     x = vibrational_temperature(wavenumber) / T
-    return K_B * (x / np.expm1(x) - np.log1p(-np.exp(-x)))
+    return K_B * (x / np.expm1(np.minimum(x, 700)) - np.log1p(-np.exp(-x)))
 
 
 def oscillator_heat_capacity(wavenumber, T):

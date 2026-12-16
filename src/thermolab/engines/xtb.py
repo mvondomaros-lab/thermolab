@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import re
 import shutil
+from dataclasses import replace
 
 import numpy as np
 
@@ -105,6 +106,12 @@ def run(
         raise ValueError(
             "CPCM-X gives single-point energies only: optimise with ALPB or in the gas phase first"
         )
+    if molecule.natoms == 1 and task != "energy":
+        # an atom has no internal coordinates: nothing to optimise, no vibrations
+        result = run(molecule, "energy", method, solvent, level, keep, threads)
+        if task == "opt":
+            return result
+        return replace(result, frequencies=np.array([]), modes=np.zeros((0, 1, 3)))
     task_flags = {
         "energy": [],
         "opt": ["--opt", level],
