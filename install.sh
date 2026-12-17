@@ -15,7 +15,7 @@
 #
 # This moves your work/ folder aside (to work-backup-DATE, nothing is deleted),
 # discards every other local change in ~/thermolab, empties the cache of
-# calculations and the error budget, and installs the current version.
+# calculations and your estimates, and installs the current version.
 set -euo pipefail
 
 RESET=0

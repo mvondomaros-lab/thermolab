@@ -8,7 +8,7 @@ them). The student notebooks contain unfinished exercises and stop at the first 
 
 Each notebook runs in a process of its own with a time limit, and is tried a
 second time if it does not finish: kernels occasionally stall on busy machines.
-The error budget of a run goes to a temporary file, never into the user's table.
+The estimates of a run go to a temporary file, never into the user's table.
 """
 
 from __future__ import annotations
@@ -59,8 +59,8 @@ def main() -> int:
         ROOT / (sys.argv[1] if len(sys.argv) > 1 else "build/solutions")
     ).resolve()  # absolute paths work too
     selected = sys.argv[2:]
-    budget = Path(tempfile.mkdtemp(prefix="thermolab-budget-")) / "budget.json"
-    environment = {**os.environ, "THERMOLAB_BUDGET": str(budget)}
+    estimates = Path(tempfile.mkdtemp(prefix="thermolab-estimates-")) / "estimates.json"
+    environment = {**os.environ, "THERMOLAB_ESTIMATES": str(estimates)}
     failed = 0
     for path in sorted(folder.glob("*.ipynb")):
         if selected and path.stem[:2] not in selected:

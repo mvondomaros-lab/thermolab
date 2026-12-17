@@ -200,32 +200,12 @@ print(f"q_trans/N = {q_per_N:.3e}")
 print(f"S_trans = {S_trans:.2f} J/(mol K)")
 
 # %% [markdown]
-# ### Exercise: Rotation
+# You have rebuilt the largest part of the entropy of water from nothing but its mass. The row
+# *rotation* follows in the same way from the geometry,
 #
-# For a nonlinear rigid rotor with principal moments of inertia $I_a$
+# $$q_\text{rot} = \frac{\sqrt{\pi}}{\sigma}\prod_{a=1}^{3}\sqrt{\frac{8\pi^2 I_a k_\mathrm{B}T}{h^2}},\qquad S_\text{rot} = N k_\mathrm{B}\left(\ln q_\text{rot} + \frac{3}{2}\right),$$
 #
-# $$q_\text{rot} = \frac{\sqrt{\pi}}{\sigma}\prod_{a=1}^{3}\sqrt{\frac{8\pi^2 I_a k_\mathrm{B}T}{h^2}},\qquad S_\text{rot} = N k_\mathrm{B}\left(\ln q_\text{rot} + \frac{3}{2}\right).$$
-#
-# `moments` is an array with the three $I_a$. The line for `factors` computes the
-# three square roots at once; `np.prod(factors)` multiplies them. Write the lines for
-# $q_\text{rot}$ and $S_\text{rot}$, and compare with the row *rotation*.
-
-# %%
-moments = water_thermo.molecule.moments_of_inertia()  # kg m²
-sigma = water_thermo.molecule.symmetry_number
-
-factors = np.sqrt(8 * np.pi**2 * moments * K_B * T / H**2)
-# HINT: `q_rot` is the square root of $\pi$, divided by $\sigma$, times the product of the three factors.
-# HINT: The entropy follows the pattern of `S_trans` in the previous exercise, with `1.5` instead of `2.5`.
-q_rot = np.sqrt(np.pi) / sigma * np.prod(factors)  # BLANK
-S_rot = R * (np.log(q_rot) + 1.5)  # BLANK
-
-print(f"q_rot = {q_rot:.1f}")
-print(f"S_rot = {S_rot:.2f} J/(mol K)")
-
-# %% [markdown]
-# You have now rebuilt almost the whole entropy of water by hand: translation and
-# rotation, from nothing but the mass and the geometry.
+# with the three principal moments of inertia $I_a$ and the symmetry number $\sigma$ of Part 0.
 #
 # ## Temperature and pressure
 #
@@ -331,11 +311,12 @@ print(f"error in G: {dG_sigma:.2f} kJ/mol")
 # factor of 12.
 #
 # The workshop collects such effects in an **error budget**. Each entry reads "X instead
-# of Y" and gives the change of $G$ caused by the approximation X. This is the
-# first one; every part adds a few more.
+# of Y" and gives the change of $G$ caused by the approximation X. Every part has its own budget;
+# this one has a single entry. An entry outside the grey band changes $K$ by more than a factor of
+# 10.
 
 # %%
-tl.budget.add("symmetry number: σ = 1 instead of 12", dG_sigma, "benzene", part=1)
+tl.budget.add("symmetry number: σ = 1 instead of 12", dG_sigma, "benzene")
 tl.budget.plot();
 
 # %% [markdown]

@@ -85,8 +85,8 @@ print(f"I_r = {ethane_I_r:.2e} kg m²")
 viz.view(ethane_result, mode=ethane_index)
 
 # %% [markdown]
-# A relaxed scan turns the H–C–C–H dihedral angle of the atoms 2, 0, 1, 5 step by step over one
-# period of 120° and optimises everything else at each step. `viz.fit_barrier` fits the model
+# A relaxed scan turns the H–C–C–H dihedral angle of the atoms 2, 0, 1, 5 over a full turn, in
+# steps of 10°, and optimises everything else at each step. `viz.fit_barrier` fits the model
 # potential
 #
 # $$V(\varphi) = \frac{V_0}{2}\left(1-\cos 3\varphi\right)$$
@@ -99,9 +99,9 @@ viz.view(ethane_result, mode=ethane_index)
 # %%
 my_estimate = None  # kJ/mol
 
-angles, energies, structures = tl.scan(ethane_result, (2, 0, 1, 5), steps=25, span=120)
+angles, energies, structures = tl.scan(ethane_result, (2, 0, 1, 5), steps=37, span=360)
 V0_ethane = viz.fit_barrier(angles, energies, fold=3)  # kJ/mol
-tl.estimate("rotation barrier of ethane", my_estimate, V0_ethane, "kJ/mol")
+tl.estimate("rotation barrier of ethane", my_estimate, V0_ethane, "kJ/mol", tolerance=1.5)
 
 # %% [markdown] answer: How to estimate it
 # Ethane has three eclipsed pairs: $3 \times 4 = 12$ kJ/mol, which is also the measured value.
@@ -115,7 +115,7 @@ tl.estimate("rotation barrier of ethane", my_estimate, V0_ethane, "kJ/mol")
 #  force constant=1.0
 #  dihedral: 3,1,2,6,60.0
 # $scan
-#  1: 60.0,180.0,25
+#  1: 60.0,420.0,37
 # $end
 # ```
 #
@@ -127,24 +127,30 @@ tl.estimate("rotation barrier of ethane", my_estimate, V0_ethane, "kJ/mol")
 #
 # xtb counts atoms from 1, so the dihedral angle of the atoms 2, 0, 1, 5 becomes `3,1,2,6`; the
 # scan starts at its current value, 60°. `$constrain` holds this angle fixed, and `$scan` moves the
-# fixed value from 60° to 180° in 25 steps. At each step xtb optimises all other coordinates. It
+# fixed value from 60° to 420° in 37 steps. At each step xtb optimises all other coordinates. It
 # writes the structures and energies to the file `xtbscan.log`; ThermoLab reads them and counts the
 # energies from the lowest point, in kJ/mol.
 
 # %% [markdown]
-# The picture shows the scan with the fitted potential, and the 3D view plays the structures of the
-# scan.
+# The view shows the scan with the fitted potential and, next to it, the structure at the marked
+# point, seen along the C–C bond. The slider moves the marker along the scan; the button plays the
+# whole turn.
 
 # %%
-viz.torsion(angles, energies, barrier=V0_ethane, fold=3)
-viz.view_frames(structures)
+viz.scan(angles, energies, structures, barrier=V0_ethane, fold=3, along=(0, 1))
+
+# %% [markdown]
+# One full turn passes three minima of equal energy, 120° apart, and three maxima. In each minimum
+# the two methyl groups are staggered; the three minima differ only in which hydrogen atom faces
+# which.
 
 # %% [markdown]
 # ## Energy levels and entropy
 #
 # The levels of a rotor in this potential follow from the Schrödinger equation with the
 # moment of inertia $I_r$; the partition function is the sum over them, divided by the symmetry
-# number $\sigma_r = 3$ of the rotor (three indistinguishable positions of a methyl group).
+# number $\sigma_r = 3$ of the rotor: the hydrogen atoms of a methyl group are indistinguishable,
+# so the three minima of the scan are one and the same structure.
 # Three models for the same motion, each per molecule in SI units (barrier in J):
 #
 # - `thermo.torsion_wavenumber(barrier_J, inertia, fold=3)`: the harmonic wavenumber of the curvature at the bottom of the well, for the oscillator;
@@ -185,31 +191,33 @@ print(f"free rotor:     S = {S_free:.1f} J/(mol K)")
 #
 # ### Moving the barrier
 #
-# The slider sets $V_0$ for a rotor with the moment of inertia of ethane. The picture shows the
-# potential and the levels; the dashed line is $k_\mathrm{B}T$. You do not need to understand the code
-# of this cell.
+# A torsion cannot have more entropy than a free rotation, which meets no barrier at all. The
+# oscillator does not know this limit: the lower the barrier, the lower its wavenumber and the
+# larger its entropy. Below which barrier does it give more entropy than even a free rotation?
 #
-# **Find the barrier** at which the oscillator gives exactly as much entropy as the free rotor:
-# lower $V_0$ from 15 kJ/mol until the first line (oscillator) and the last line (free rotor) agree.
+# The slider sets $V_0$ for a rotor with the moment of inertia of ethane. Left: the potential and
+# its levels; the dashed line is $k_\mathrm{B}T$. Right: the entropy of the torsion in three models.
+# The two bars are the oscillator and the hindered rotor; the horizontal line is the free rotor,
+# which does not change with $V_0$. You do not need to understand the code of this cell.
+#
+# **Find the barrier** at which the oscillator bar reaches the line of the free rotor: lower $V_0$
+# from 15 kJ/mol. Compare only the oscillator bar with the line. The bar of the hindered rotor is
+# not part of this task.
 
 # %%
 @viz.sliders(barrier=(0.1, 15.0, 0.1))
 def levels(barrier=15.0):
-    barrier_J = barrier * 1000 / N_A
-    nu = thermo.torsion_wavenumber(barrier_J, ethane_I_r, fold=3)
-    print(f"oscillator ({nu:.0f} cm⁻¹): S = {thermo.oscillator_entropy(nu, T) * N_A:5.2f} J/(mol K)")
-    print(f"hindered rotor:       S = {thermo.hindered_rotor(barrier_J, ethane_I_r, T, fold=3).S * N_A:5.2f} J/(mol K)")
-    print(f"free rotor:           S = {thermo.free_rotor(ethane_I_r, T, sigma=3).S * N_A:5.2f} J/(mol K)")
-    ax = viz.rotor_levels(barrier, ethane_I_r, fold=3)
-    ax.set_ylim(0, 16)
+    viz.rotor_models(barrier, ethane_I_r, fold=3, V_max=16)
 
 # %% [markdown] answer
-# At about 2.2 kJ/mol, just below $k_\mathrm{B}T = 2.5$ kJ/mol; the wavenumber is then about
-# 130 cm⁻¹. Below this barrier the oscillator gives more entropy than a free rotation could have,
-# and the hindered rotor is already close to the free rotor. The levels show the change: deep in
-# the wells they are evenly spaced like those of an oscillator, three at a time; above the barrier
-# they spread apart like those of a free rotor. The crossing barrier hardly depends on the moment
-# of inertia: it lies near $0.9\,k_\mathrm{B}T$ for any methyl group.
+# At about 2.2 kJ/mol, just below $k_\mathrm{B}T = 2.5$ kJ/mol; the oscillator then has the
+# wavenumber 134 cm⁻¹. This is the barrier of your hunt: below it, the oscillator gives more entropy
+# than a free rotation can have. The hindered rotor stays below the line at every barrier and
+# approaches it as $V_0$ goes to 0. The levels show the change: deep in the wells they are evenly
+# spaced like those of an oscillator, three at a time; above the barrier they spread apart like
+# those of a free rotor. The barrier of your hunt hardly depends on the moment of inertia: it lies
+# near $0.9\,k_\mathrm{B}T$ for any methyl group. (Compared with the hindered rotor, the better model,
+# the oscillator gives too much entropy already from 2.5 kJ/mol down.)
 
 # %% [markdown]
 # ### The rotor in the thermochemistry
@@ -240,7 +248,8 @@ print(f"S = {ethane_hindered.S:.1f} J/(mol K), harmonic {tl.thermochemistry(etha
 
 # %% [markdown]
 # The scan runs over one period, with the atoms 2 (ring), 1 (ring), 0 (methyl carbon) and 7
-# (methyl hydrogen).
+# (methyl hydrogen). The vertical axis again reaches up to $k_\mathrm{B}T$. The scan has worked: the
+# barrier is printed above the picture.
 
 # %%
 toluene_index, toluene_overlap = rotor.torsion_mode(toluene_result, 1, 0)
@@ -248,6 +257,7 @@ toluene_I_r = rotor.reduced_inertia(toluene_result.molecule, 1, 0)  # kg m²
 toluene_angles, toluene_energies, toluene_structures = tl.scan(toluene_result, (2, 1, 0, 7), steps=13, span=60)
 V0_toluene = np.max(toluene_energies)  # kJ/mol, the highest point of the scan
 print(f"torsion: mode {toluene_index}, overlap {toluene_overlap:.2f}; V0 = {V0_toluene:.3f} kJ/mol (measured 0.06)")
+viz.scan(toluene_angles, toluene_energies, toluene_structures)
 
 # %% [markdown]
 # **Question.** Compare the calculated and the measured barrier of toluene with
@@ -294,12 +304,11 @@ print("measured:       S = 321")
 
 # %%
 tl.budget.add(
-    "methyl torsion: harmonic instead of hindered rotor", toluene_harmonic.G - toluene_hindered.G,
-    "toluene", part=4,
+    "methyl torsion: harmonic instead of hindered rotor", toluene_harmonic.G - toluene_hindered.G, "toluene"
 )
 tl.budget.add(
     "methyl torsion: quasi-RRHO (Grimme) instead of hindered rotor", toluene_grimme.G - toluene_hindered.G,
-    "toluene", part=4,
+    "toluene",
 )
 tl.budget.plot();
 
@@ -329,11 +338,11 @@ print(f"(E): V0 = {V0_e:.1f} kJ/mol")
 # (Z) → (E): too positive or too negative?
 
 # %% [markdown] answer
-# Too negative. The barrier of (Z), 1.2 kJ/mol, lies below the crossing at 2.2 kJ/mol, so the
-# oscillator gives (Z) too much entropy. For (E), with 5.3 kJ/mol, it gives too little, as for ethane. The crowded methyl
+# Too negative. The barrier of (Z), 1.2 kJ/mol, lies below the barrier of your hunt, 2.2 kJ/mol, so
+# the oscillator gives (Z) too much entropy. For (E), with 5.3 kJ/mol, it gives too little, as for ethane. The crowded methyl
 # groups of (Z) raise the energy of the minimum more than that of the top. A barrier
-# only 1 kJ/mol higher would reverse the error of (Z): so close to the crossing, the quality of the
-# scan matters.
+# only 1.5 kJ/mol higher would reverse the error of (Z): so close to the barrier of your hunt, the
+# quality of the scan matters.
 
 # %% [markdown]
 # ## What to take away

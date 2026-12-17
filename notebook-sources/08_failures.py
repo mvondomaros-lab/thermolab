@@ -7,7 +7,7 @@
 # **Goal.** In the earlier parts you tried the obvious approach, found it wrong, tested
 # the suspects and repaired the calculation, with the tests laid out for you. Here you
 # choose the tests yourself. Every calculation in this part finishes without an error
-# message, and some of the results look perfectly reasonable. All cases occurred while this
+# message or a warning, and some of the results look perfectly reasonable. All cases occurred while this
 # workshop was being prepared. After this part you can
 #
 # - choose a test for a suspicious result,
@@ -45,27 +45,28 @@ def bond_changes(before, after):
 # | point group and symmetry number | `result.molecule.point_group()`, `result.molecule.symmetry_number` |
 # | another vibrational model | `tl.thermochemistry(result, vib="grimme")` |
 # | a more thorough docking | `tl.dock(a, b, number=32)` |
-# | a torsion scan with a line at $k_\mathrm{B}T$ | `angles, energies, structures = tl.scan(result, (i, j, k, l), steps=37)`, then `viz.torsion(angles, energies)` |
+# | a torsion scan with a line at $k_\mathrm{B}T$ | `angles, energies, structures = tl.scan(result, (i, j, k, l), steps=37)`, then `viz.scan(angles, energies, structures)` |
 #
 # ## Case 1: The solvation free energy of glycine
 #
 # In water, glycine exists as the zwitterion ⁺H₃N–CH₂–COO⁻. In SMILES, `[NH3+]` is an
-# NH₃⁺ group and `[O-]` an O⁻. A colleague optimises the zwitterion in the gas phase and
+# NH₃⁺ group and `[O-]` an O⁻. A fellow student optimises the zwitterion in the gas phase and
 # in the continuum model of water (Part 6), and reports its solvation free energy,
-# $G(\text{water}) - G(\text{gas})$.
+# $G(\text{water}) - G(\text{gas})$. The student was careful: `tl.to_minimum` makes sure that both
+# structures are minima (it leaves a saddle point along the imaginary mode and optimises again).
 
 # %%
 glycine = tl.Molecule.from_smiles("[NH3+]CC(=O)[O-]", name="glycine zwitterion")
-glycine_gas = tl.optfreq(glycine)
-glycine_water = tl.optfreq(glycine, solvent="water")
+glycine_gas = tl.to_minimum(tl.optfreq(glycine))
+glycine_water = tl.to_minimum(tl.optfreq(glycine, solvent="water"), solvent="water")
 
 dG_solvation = tl.thermochemistry(glycine_water).G - tl.thermochemistry(glycine_gas).G
 print(f"solvation free energy: {dG_solvation:.1f} kJ/mol")
 
 # %% [markdown]
-# Both optimisations converged. The solvation free energies of small ions are several
+# Both optimisations converged, to minima. The solvation free energies of small ions are several
 # hundred kJ/mol, negative (Part 6), that of water is $-26$ kJ/mol. For a molecule with two charged
-# groups, $-55$ kJ/mol looks small, but not absurd. Suspects: the continuum model, the vibrational model, the gas-phase
+# groups, $-53$ kJ/mol looks small, but not absurd. Suspects: the continuum model, the vibrational model, the gas-phase
 # structure, the structure in water.
 #
 # ### Exercise: Glycine
@@ -73,32 +74,32 @@ print(f"solvation free energy: {dG_solvation:.1f} kJ/mol")
 # Test the suspects that you can test here, and find the culprit.
 
 # %%
-# HINT: The warning below the cell does not say which of the two results it means. Print the lowest wavenumber of both.
-# HINT: Print `glycine_gas.frequencies[0]` and `glycine_water.frequencies[0]`, and compare the bonds of each with those of `glycine` using `bond_changes`. Look at the gas-phase structure.
+# HINT: Is each result still the molecule that was meant? Look at both in the 3D view.
+# HINT: Compare the bonds of `glycine_gas.molecule` and `glycine_water.molecule` with those of `glycine`, using `bond_changes`.
 # BEGIN SOLUTION
 print(f"gas:   lowest {glycine_gas.frequencies[0]:.0f} cm⁻¹, bonds lost and gained {bond_changes(glycine, glycine_gas.molecule)}")
 print(f"water: lowest {glycine_water.frequencies[0]:.0f} cm⁻¹, bonds lost and gained {bond_changes(glycine, glycine_water.molecule)}")
-viz.view(glycine_gas)
+viz.view({"gas": glycine_gas, "water": glycine_water})
 # END SOLUTION
 
 # %% [markdown] answer: The culprit
 # The gas-phase structure. During the optimisation a proton moved from nitrogen (atom 0)
 # to oxygen (atom 4): bond (0, 7) lost, (4, 7) gained. The result is neutral glycine,
-# H₂N–CH₂–COOH, and a saddle point in addition (lowest mode $-142$ cm⁻¹). Without a solvent
-# the zwitterion is not a minimum.
-# In water the bonds stay as they were and the lowest mode is real (97 cm⁻¹). The output
-# said "converged" both times.
+# H₂N–CH₂–COOH. Without a solvent the zwitterion is not a minimum. In water the bonds stay as
+# they were. The wavenumbers reveal nothing: both structures are true minima, but one of them
+# belongs to another molecule, the neutral one.
 #
 # **The repair.** Real glycine is neutral in the gas phase and a zwitterion in water. The
 # solvation free energy therefore belongs to the neutral molecule in its best gas-phase
-# structure (conformer search, Part 5): −35.9 kJ/mol instead of −55.2 kJ/mol,
-# the transfer of the proton included. The repair cell at
-# the end of this part computes it.
+# structure. The proton transfer left it in a poor conformer, 17 kJ/mol above the best one that a
+# conformer search finds (Part 5). With the best one the result is −35.9 kJ/mol instead of
+# −53.0 kJ/mol, the transfer of the proton included. The repair cell at the end of this part computes
+# it.
 
 # %% [markdown]
-# ## Case 2: Two colleagues, two answers
+# ## Case 2: Two students, two answers
 #
-# Two colleagues compute the dimerisation of formamide, HCONH₂, with the same program and the
+# Two of your fellow students compute the dimerisation of formamide, HCONH₂, with the same program and the
 # same method, and their input looks almost the same.
 
 # %%
@@ -112,11 +113,11 @@ def dimerisation(dimer):
     return tl.Reaction("2 M -> D", {"M": tl.thermochemistry(formamide), "D": tl.thermochemistry(dimer)})
 
 
-print(f"colleague A: ΔG = {dimerisation(dimer_A).dG:.1f} kJ/mol")
-print(f"colleague B: ΔG = {dimerisation(dimer_B).dG:.1f} kJ/mol")
+print(f"student A: ΔG = {dimerisation(dimer_A).dG:.1f} kJ/mol")
+print(f"student B: ΔG = {dimerisation(dimer_B).dG:.1f} kJ/mol")
 
 # %% [markdown]
-# At 298 K and 1 bar, A predicts hardly any dimer ($K = 0.02$), B almost only dimer ($K = 120$).
+# At 298 K and 1 bar, student A predicts hardly any dimer ($K = 0.02$), student B almost only dimer ($K = 120$).
 # Suspects: one structure is not a minimum, the soft modes of the dimers, the search (`number=` is
 # the number of random placements, `seed=` selects which ones).
 #
@@ -129,8 +130,7 @@ print(f"colleague B: ΔG = {dimerisation(dimer_B).dG:.1f} kJ/mol")
 # HINT: `number=1` is a single random placement. Dock again with `number=32`, optimise, and call `dimerisation` with the result.
 # BEGIN SOLUTION
 print(f"lowest wavenumbers: A {dimer_A.frequencies[0]:.0f} cm⁻¹, B {dimer_B.frequencies[0]:.0f} cm⁻¹")
-viz.view(dimer_A)
-viz.view(dimer_B)
+viz.view({"A": dimer_A, "B": dimer_B})
 dimer_32 = tl.optfreq(tl.dock(formamide, formamide, number=32))
 print(f"32 placements: ΔG = {dimerisation(dimer_32).dG:.1f} kJ/mol")
 # END SOLUTION
@@ -168,12 +168,12 @@ print(f"lowest wavenumber: {chloro_result.frequencies[0]:.0f} cm⁻¹")
 
 # %%
 # HINT: Look at the lowest mode in the 3D view. Which group moves?
-# HINT: The CH₂Cl group turns about the C1–C3 bond. Scan the dihedral angle Cl–C–C=O, atoms 4, 3, 1, 2, and draw it with `viz.torsion`.
+# HINT: The CH₂Cl group turns about the C1–C3 bond. Scan the dihedral angle Cl–C–C=O, atoms 4, 3, 1, 2, and draw it with `viz.scan`.
 # BEGIN SOLUTION
 viz.view(chloro_result, mode=0)
 chloro_angles, chloro_energies, chloro_structures = tl.scan(chloro_result, (4, 3, 1, 2), steps=37)
 print(f"highest point of the scan: {np.max(chloro_energies):.1f} kJ/mol, N k_B T = {R * T / 1000:.1f} kJ/mol")
-viz.torsion(chloro_angles, chloro_energies);
+viz.scan(chloro_angles, chloro_energies, chloro_structures)
 # END SOLUTION
 
 # %% [markdown] answer: The culprit
@@ -215,54 +215,65 @@ viz.torsion(chloro_angles, chloro_energies);
 # | Is the symmetry number right? | point group of the final structure |
 # | Is the method good enough? | better method, measurement, known similar case |
 #
-# ## Your score
+# ## The repairs
 #
 # The next cell carries out the repairs described in the answers of Cases 1 to 3 and adds
-# their effects to the error budget. You do not need to understand its code.
+# their effects to the error budget of this part. You do not need to understand its code.
 
 # %%
 # Case 1: neutral glycine in its best gas-phase structure
 neutral_gas = tl.optfreq(tl.conformers(tl.Molecule.from_smiles("NCC(=O)O", name="neutral glycine")).lowest)
 dG_repaired = tl.thermochemistry(glycine_water).G - tl.thermochemistry(neutral_gas).G
-tl.budget.add("wrong gas-phase structure", dG_solvation - dG_repaired, "glycine", part=8)
+tl.budget.add("gas phase: product of the proton transfer instead of the best conformer", dG_solvation - dG_repaired, "glycine")
 
 # Case 2: the structure of B, which the thorough search confirms
 dG_search = dimerisation(dimer_A).dG - dimerisation(dimer_B).dG
-tl.budget.add("docking: wrong minimum instead of the best", dG_search, "formamide dimer", part=8)
+tl.budget.add("docking: wrong minimum instead of the best", dG_search, "formamide dimer")
 
 # Case 3: the CH2Cl torsion as a harmonic oscillator and as a free rotor
 torsion_index, overlap = rotor.torsion_mode(chloro_result, 1, 3)
 inertia = rotor.reduced_inertia(chloro_result.molecule, 1, 3)  # kg m²
 S_harmonic = thermo.oscillator_entropy(chloro_result.frequencies[torsion_index], T) * N_A
 S_free = thermo.free_rotor(inertia, T, sigma=1).S * N_A
-tl.budget.add("flat torsion: harmonic instead of free rotor", -T * (S_harmonic - S_free) / 1000, "chloroacetic acid", part=8)
+tl.budget.add("flat torsion: harmonic instead of free rotor", -T * (S_harmonic - S_free) / 1000, "chloroacetic acid")
 
 print(f"Case 1: solvation free energy {dG_solvation:.1f} -> {dG_repaired:.1f} kJ/mol")
 print(f"Case 2: ΔG of dimerisation {dimerisation(dimer_A).dG:.1f} -> {dimerisation(dimer_B).dG:.1f} kJ/mol")
 print(f"Case 3: entropy of the torsion {S_harmonic:.1f} -> {S_free:.1f} J/(mol K)")
-
-# %% [markdown]
-# Every part has added entries to the error budget; the plot shows those of the parts you
-# have run. Each entry is the effect for one example, not a general error bar. Bars that
-# cross the dashed line change $K$ by more than a factor of 10.
-
-# %%
 tl.budget.plot();
 
 # %% [markdown]
-# **Question.** Which of your entries would a check of a single calculation have revealed?
+# ## The errors of the workshop
+#
+# The table collects errors from all parts. Each number is the size of the effect on $G$ for
+# one example, not a general error bar; 5.7 kJ/mol change $K$ by a factor of 10.
+#
+# | Part | Error | Example | Effect / kJ/mol |
+# |---|---|---|---|
+# | 1 | symmetry number 1 instead of 12 | benzene | 6 |
+# | 2 | electronic energy from GFN2-xTB instead of CCSD(T) | water-gas shift reaction | 231 |
+# | 2 | electronic energy from B3LYP-D4 instead of CCSD(T) | water-gas shift reaction | 37 |
+# | 3 | soft modes harmonic instead of Grimme | bromobenzene in its host | 11 |
+# | 4 | methyl torsion harmonic instead of hindered rotor | toluene | 5 |
+# | 5 | one conformer instead of the ensemble | hexane | 3 |
+# | 5 | conformer energies from GFN2-xTB instead of DFT | 1,2-difluoroethane | 8 |
+# | 6 | p$K_\mathrm{a}$ by the direct route, C-PCM instead of measured | acetic acid | 127 |
+# | 7 | GFN2-xTB/ALPB with six water molecules per ion instead of measured | autoprotolysis | 24 |
+# | 8 | product of a proton transfer instead of the best conformer | glycine in the gas phase | 17 |
+# | 8 | docking with one placement instead of 32 | formamide dimer | 21 |
+#
+# **Question.** Which of these errors would a check of a single calculation have revealed?
 
 # %% [markdown] answer
-# Those that come from a wrong structure or a wrong model of the motion: the gas-phase structure
-# of glycine, the docking search and the flat torsion of this part, the single conformer of hexane
-# (Part 5), the soft modes of Parts 3 and 4, and the symmetry number of Part 1. The wavenumbers, a
-# second search, a scan or the point group show them. The largest entries usually come from the electronic energy (Part 2) and
-# from the continuum solvation of ions (Part 6). Like the conformer energies of difluoroethane
-# (Part 5), they are errors of the method and need a comparison with a better method or a
-# measurement.
+# Those that come from a wrong structure or a wrong model of the motion: the symmetry number, the
+# soft modes, the methyl torsion, the single conformer of hexane, the structure of glycine and the
+# docking search. The point group, the wavenumbers, a scan, a second search or a look at the bonds
+# show them. (For glycine the bonds raise the suspicion, and a conformer search gives the 17 kJ/mol.)
+# The other five are errors of the method, among them the three largest of the table. They
+# need a comparison with a better method or with a measurement.
 
 # %% [markdown]
-# And your estimates, all parts together:
+# Your estimates from the parts that you have run on this computer:
 
 # %%
 tl.estimates()
@@ -381,7 +392,7 @@ tl.estimates()
 #
 # | result | imaginary | below 100 cm⁻¹ | bonds lost, gained |
 # |---|---|---|---|
-# | glycine, gas phase | 1 | 0 | (0, 7), (4, 7) |
+# | glycine, gas phase | 0 | 0 | (0, 7), (4, 7) |
 # | glycine, water | 0 | 1 | none |
 # | dimer A | 0 | 3 | none |
 # | dimer B | 0 | 1 | none |

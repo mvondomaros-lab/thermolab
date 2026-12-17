@@ -61,9 +61,15 @@ print(f"ammonia: S = {ammonia_thermo.S:.1f} J/(mol K)")
 print(f"water:   S = {water_thermo.S:.1f} J/(mol K)")
 
 # %% [markdown]
-# The tabulated values are 186.3 (methane), 192.8 (ammonia) and 188.8 J/(mol K) (water). Is
-# this the order you wrote down? Methane has the most atoms and the smallest entropy. The next cell splits the three entropies into the contributions of the
-# partition function; you do not need to understand its code.
+# Is this the order you wrote down?
+
+# %% [markdown] answer: How good are the three numbers?
+# Tabulated are 192.8 (ammonia), 188.8 (water) and 186.3 J/(mol K) (methane): the order is right, and
+# no value is off by more than 1 J/(mol K). Methane has the most atoms and the smallest entropy.
+
+# %% [markdown]
+# The next cell splits the three entropies into the contributions of the partition function; you do
+# not need to understand its code.
 
 # %%
 tl.viz.contributions(methane_thermo, ammonia_thermo, water_thermo, quantity="S");

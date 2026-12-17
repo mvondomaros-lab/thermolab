@@ -157,8 +157,10 @@ h2_dft = tl.optfreq(h2, engine="pyscf", method="b3lyp-d4/def2-tzvp")
 # - `d4`: a correction for the dispersion attraction, which B3LYP lacks;
 # - `def2-tzvp`: the *basis set*, the functions from which the orbitals are built. More functions give better orbitals and cost more time.
 #
-# ThermoLab hands the calculation to the program PySCF. Without ThermoLab, you would write this
-# for water:
+# ThermoLab hands the calculation to the program PySCF.
+
+# %% [markdown] answer: Under the hood: the DFT input
+# Without ThermoLab, you would write this for water:
 #
 # ```python
 # from pyscf import dft, gto
@@ -272,22 +274,18 @@ print(f"measured: ΔG = -28.6 kJ/mol, K = {np.exp(28600 / (R * T)):.1e}")
 # The geometry matters: at the GFN2-xTB geometries, the CCSD(T) energies would raise
 # $\Delta_\mathrm{r}G$ by 5.5 kJ/mol, because the C=O and H–H bonds have slightly wrong lengths.
 #
-# The two errors in the electronic energy go into the error budget.
-
-# %%
-tl.budget.add("electronic energy: GFN2-xTB instead of CCSD(T)", wgs_xtb.dE - wgs_best.dE, "water-gas shift", part=2)
-tl.budget.add("electronic energy: B3LYP-D4 instead of CCSD(T)", wgs_dft.dE - wgs_best.dE, "water-gas shift", part=2)
-tl.budget.plot();
-
-# %% [markdown]
 # **Question.** What is the price of taking the frequencies from GFN2-xTB instead of density
 # functional theory? The next cell compares everything in $\Delta_\mathrm{r}G$ except the
+# electronic energy, and puts this error into the error budget, next to the two errors of the
 # electronic energy.
 
 # %%
 dG_frequencies = (wgs_xtb.dG - wgs_xtb.dE) - (wgs_dft.dG - wgs_dft.dE)
 print(f"thermal part of ΔG, GFN2-xTB minus B3LYP-D4: {dG_frequencies:.1f} kJ/mol")
-tl.budget.add("frequencies: GFN2-xTB instead of B3LYP-D4", dG_frequencies, "water-gas shift", part=2)
+tl.budget.add("electronic energy: GFN2-xTB instead of CCSD(T)", wgs_xtb.dE - wgs_best.dE)
+tl.budget.add("electronic energy: B3LYP-D4 instead of CCSD(T)", wgs_dft.dE - wgs_best.dE)
+tl.budget.add("frequencies: GFN2-xTB instead of B3LYP-D4", dG_frequencies)
+tl.budget.plot(title="water-gas shift reaction");
 
 # %% [markdown] answer
 # About 1 kJ/mol, a factor of 1.5 in $K$. There is some luck in it: the zero-point energies

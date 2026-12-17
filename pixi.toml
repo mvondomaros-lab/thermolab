@@ -23,7 +23,9 @@ check = "python -m thermolab"
 test = "pytest -q"
 build = "python tools/build_notebooks.py"
 test-notebooks = { cmd = "python -u tools/run_notebooks.py build/solutions", depends-on = ["build"] }
-install-kernel = "python -m ipykernel install --user --name thermolab --display-name 'Python (thermolab)'"
+# JupyterHub starts the kernel without the activation above, so the kernel carries the limits itself:
+# without them, PySCF is three times slower on the hub (Part 2: 206 s instead of 63 s).
+install-kernel = "python -m ipykernel install --user --name thermolab --display-name 'Python (thermolab)' --env OMP_NUM_THREADS 2 --env MKL_NUM_THREADS 2 --env OPENBLAS_NUM_THREADS 2"
 
 [dependencies]
 python = "3.12.*"

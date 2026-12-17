@@ -9,6 +9,7 @@
 # ion and a few water molecules are calculated together, in the continuum. How many water
 # molecules does an ion need? After this part you can
 #
+# - say where a water molecule binds to a cation and to an anion, and why a continuum misses it,
 # - build a microsolvated ion and embed it in a continuum,
 # - account for the solvent molecules that a reaction takes from the liquid,
 # - judge whether a result has converged with the number of explicit molecules.
@@ -16,6 +17,9 @@
 # The test case is the autoprotolysis of water,
 #
 # $$\mathrm{2\,H_2O \rightleftharpoons H_3O^+ + OH^-},\qquad \Delta_\mathrm{r}G = 99.8\ \mathrm{kJ/mol\ (measured,\ all\ species\ at\ 1\ mol/L)}.$$
+#
+# All calculations of this part use GFN2-xTB. Each step says whether it runs in the gas phase
+# or in the continuum ALPB of Part 6.
 #
 # The first cell loads NumPy, matplotlib, ThermoLab with `viz`, and constants.
 
@@ -25,25 +29,104 @@ import numpy as np
 
 import thermolab as tl
 from thermolab import viz
-from thermolab.constants import K_B, N_A
+from thermolab.constants import HARTREE_KJ_PER_MOL, K_B, N_A
 
 T = 298.15  # K
 
 # %% [markdown]
-# ## A cluster
+# ## Be the docking program
 #
-# `tl.microsolvate(ion, n, solvent="water")` docks $n$ water molecules to the ion, one
-# after the other, and optimises the cluster with GFN2-xTB in the continuum ALPB. The
-# result has geometry and wavenumbers, like the result of `tl.optfreq`.
+# What does a single water molecule add to an ion in the continuum? Find out by hand: place one
+# water molecule next to H₃O⁺ or OH⁻ and look for the position of lowest energy.
+#
+# - `distance`: the O···O distance in Å.
+# - `direction`: where the water molecule sits, seen from the oxygen atom of the ion. 0° points
+#   along an O–H bond of the ion, 180° straight away from it. In the picture 0° points to the
+#   right, along the O–H bond in the plane of the screen, and the angle grows anticlockwise. The
+#   water molecule lies in this plane.
+# - `turn`: how the water molecule is turned about its own oxygen atom. 0°: its oxygen atom
+#   faces the ion, both hydrogen atoms point away. ±180°: both hydrogen atoms point towards the
+#   ion.
+#
+# Both molecules keep the shapes from an optimisation in the continuum. For each position the
+# cell computes one GFN2-xTB energy of the pair in the continuum and prints the interaction
+# energy: the energy of the pair minus the energies of the two separate molecules, all three in
+# the continuum. A negative value means that the pair holds together. Dashed lines are hydrogen
+# bonds, and the oxygen atom of the ion is blue.
+#
+# Find the lowest energy for each ion; the cell remembers the lowest one so far. Each step takes a
+# fraction of a second.
 
 # %%
 h3o = tl.Molecule.from_smiles("[OH3+]", name="H3O+")
 oh = tl.Molecule.from_smiles("[OH-]", name="OH-")
+h2o = tl.Molecule.from_smiles("O", name="H2O")
+alone = {m.name: tl.optimize(m, solvent="water") for m in (h3o, oh, h2o)}  # in the continuum
 
-h3o_cluster = tl.microsolvate(h3o, 3, solvent="water")
-viz.view(h3o_cluster)
+game = tl.placement.DockingGame([alone["H3O+"], alone["OH-"]], alone["H2O"])
+game.play()
 
 # %% [markdown]
+# **Your score.** The next cell compares your lowest energies with the lowest that the two molecules
+# can reach with their shapes held fixed. The program is free to move the water molecule out of the
+# plane of the sliders, but the sliders come within 5 kJ/mol of it, which is enough for 3 points.
+# Your best attempt counts: go back, improve, and run the cell again.
+
+# %%
+game.score()
+
+# %% [markdown]
+# **Question.** Where does the water molecule sit at the lowest energy next to the cation, and
+# where next to the anion? What does the continuum know about these positions?
+
+# %% [markdown] answer
+# H₃O⁺ donates a hydrogen bond: one of its O–H bonds points at the oxygen atom of the water
+# molecule (direction 0°, turn 0°), with O···O = 2.6 Å. Between two O–H bonds (direction 240°) the
+# energy is only about half as negative. OH⁻ accepts a hydrogen bond: the water molecule points one of
+# its O–H bonds at the oxygen atom of the ion, from the side (direction 90° with turn 120°, or the
+# mirror image, 270° with −120°), with O···O = 2.5 Å. Both bonds are short and strong, worth about
+# 40 kJ/mol on top of the continuum. The continuum knows the charges of the atoms and the shape of
+# the cavity, and ALPB adds an average correction for hydrogen bonds to each atom. But there is no
+# partner molecule at a definite distance and in a definite direction.
+
+# %% [markdown]
+# ## What a program finds
+#
+# `tl.microsolvate(ion, n, solvent="water")` does this search for you, and lets all atoms move.
+# It adds $n$ water molecules one after the other: each one is placed 32 times at random around
+# the ion, every placement is optimised in the gas phase, and the lowest structure is kept. The
+# final cluster is optimised once more in the continuum, where its wavenumbers are also computed.
+# The result has geometry and wavenumbers, like the result of `tl.optfreq`.
+#
+# The next cell compares, for one water molecule, your rigid pairs with the relaxed clusters. The
+# interaction energy of a relaxed cluster is its energy minus those of the separately optimised
+# molecules, all in the continuum. You do not need to understand the code of this cell.
+
+# %%
+rigid = {ion: tl.placement.rigid_optimum(alone[ion], alone["H2O"]) for ion in ("H3O+", "OH-")}
+relaxed = {ion: tl.microsolvate(m, 1, solvent="water") for ion, m in (("H3O+", h3o), ("OH-", oh))}
+structures = {}
+for ion, cluster in relaxed.items():
+    energy = (cluster.energy - alone[ion].energy - alone["H2O"].energy) * HARTREE_KJ_PER_MOL
+    oxygens = [i for i, s in enumerate(cluster.molecule.symbols) if s == "O"]
+    shared = min(
+        (i for i, s in enumerate(cluster.molecule.symbols) if s == "H"),
+        key=lambda h: max(cluster.molecule.distance(h, o) for o in oxygens),
+    )  # the hydrogen atom between the two oxygen atoms
+    apart = sorted(cluster.molecule.distance(shared, o) for o in oxygens)
+    print(f"{ion}·H2O: rigid {rigid[ion][1]:6.1f} kJ/mol, relaxed {energy:6.1f} kJ/mol; "
+          f"H between the oxygen atoms {apart[0]:.2f} and {apart[1]:.2f} Å from them")  # fmt: skip
+    structures[f"{ion}·H2O, rigid"] = rigid[ion][0]
+    structures[f"{ion}·H2O, relaxed"] = cluster
+viz.view(structures)
+
+# %% [markdown]
+# The relaxed energies are lower because atoms can move that the sliders held fixed, above all the
+# proton between the two oxygen atoms. In OH⁻·H₂O it sits in the middle: the two molecules share
+# it. This detail depends on the method. With density functional theory (B3LYP-D4/C-PCM) it is
+# the other way round: H₃O⁺·H₂O shares its proton equally, 1.20 and 1.22 Å from the two oxygen atoms
+# (the *Zundel ion*, H₅O₂⁺), and OH⁻·H₂O does not (1.06 and 1.46 Å).
+#
 # ## Water from the liquid
 #
 # With $n$ water molecules per ion the reaction reads
@@ -55,8 +138,10 @@ viz.view(h3o_cluster)
 #
 # **1. Every species at 1 mol/L.** The calculation gives $G$ at 1 bar; the shift of Part 6,
 # 7.96 kJ/mol, converts it to 1 mol/L. The function `G_solution` below adds it. Now $2 + 2n$
-# molecules become two, so the shifts no longer cancel. The vibrations are evaluated with the
-# quasi-RRHO model of Part 3, because the clusters have soft modes.
+# molecules become two, so the shifts no longer cancel. Every species is optimised and its
+# wavenumbers are computed in the continuum; `tl.thermochemistry` adds the thermal contributions
+# from them, with the quasi-RRHO model of Part 3 for the vibrations, because the clusters have
+# soft modes.
 #
 # **2. The $2n$ extra water molecules come from the liquid.** The measured value refers the
 # two reacting water molecules to 1 mol/L, like the ions. The $2n$ others are taken from
@@ -73,7 +158,7 @@ def G_solution(result):
     return tl.thermochemistry(result, vib="grimme").G + shift
 
 
-water = tl.optfreq(tl.Molecule.from_smiles("O", name="H2O"), solvent="water")
+water = tl.optfreq(h2o, solvent="water")  # in the continuum
 
 # %% [markdown]
 # ### Exercise: The reaction with explicit water
@@ -155,18 +240,24 @@ tl.estimate("water molecules per ion closest to the measurement", my_estimate, c
 # proof that no lower one exists.
 
 # %% [markdown]
-# The next cell draws $\Delta_\mathrm{r}G$ against $n$. You do not need to understand its code. (If
-# a warning about a small imaginary mode appeared above: it changes $\Delta_\mathrm{r}G$ by about
-# 1 kJ/mol here. Part 8 returns to such modes.)
+# The next cell draws $\Delta_\mathrm{r}G$ against $n$ and shows the cluster of the marked point;
+# the menu selects the ion, the slider $n$. Dashed lines are hydrogen bonds. You do not need to
+# understand the code. (If a warning about a small imaginary mode appeared above: it changes
+# $\Delta_\mathrm{r}G$ by about 1 kJ/mol here. Part 8 returns to such modes.)
 
 # %%
-fig, ax = plt.subplots(figsize=(5.5, 3.4), layout="constrained")
-ax.plot(range(7), dG_explicit, "o-", label="GFN2-xTB / ALPB")
-ax.axhline(99.8, color="0.4", ls="--", lw=0.8, label="measured")
-ax.set_ylim(0, 300)
-ax.set_xlabel("water molecules per ion, n")
-ax.set_ylabel(r"$\Delta_\mathrm{r}G$ / kJ mol$^{-1}$")
-ax.legend(frameon=False);
+@viz.sliders(ion=["H3O+", "OH-"], n=(0, 6))
+def show_series(ion="H3O+", n=3):
+    fig, ax = plt.subplots(figsize=(5.5, 2.6), layout="constrained")
+    ax.plot(range(7), dG_explicit, "o-", label="GFN2-xTB / ALPB")
+    ax.plot(n, dG_explicit[n], "o", ms=13, mfc="none", mec="C3", mew=2, label=f"n = {n}")
+    ax.axhline(99.8, color="0.4", ls="--", lw=0.8, label="measured")
+    ax.set_ylim(0, 300)
+    ax.set_xlabel("water molecules per ion, n")
+    ax.set_ylabel(r"$\Delta_\mathrm{r}G$ / kJ mol$^{-1}$")
+    ax.legend(frameon=False)
+    print(f"{ion} with {n} water molecule(s), in the continuum")
+    viz.view(tl.microsolvate(h3o if ion == "H3O+" else oh, n, solvent="water"), height=280)
 
 # %% [markdown]
 # **Question.** A converged result stops changing when more water molecules are added. Has this
@@ -175,16 +266,6 @@ ax.legend(frameon=False);
 # %% [markdown] answer
 # No. Three water molecules per ion bring $\Delta_\mathrm{r}G$ down from 242 to 142 kJ/mol. After
 # that it rises again, to 213 kJ/mol with six. The series does not even settle.
-
-# %% [markdown]
-# Browse the clusters; you do not need to understand the code. Dashed lines are hydrogen bonds.
-
-# %%
-@viz.sliders(ion=["H3O+", "OH-"], n=(0, 6))
-def show_cluster(ion="H3O+", n=4):
-    cluster = tl.microsolvate(h3o if ion == "H3O+" else oh, n, solvent="water")
-    print(f"{ion} with {n} water molecule(s): ΔG of the reaction {dG_explicit[n]:.1f} kJ/mol")
-    viz.view(cluster)
 
 # %% [markdown]
 # **Question.** How many water molecules bind directly to each ion, and where do the others sit?
@@ -219,9 +300,6 @@ def show_cluster(ion="H3O+", n=4):
 # (`[*]`).
 
 # %%
-h2o = tl.Molecule.from_smiles("O", name="H2O")
-
-
 def control(n):
     """ΔG in kJ/mol of H2O + n H2O(liquid) -> H2O(H2O)n in water."""
     cluster = tl.microsolvate(h2o, n, solvent="water")
@@ -234,6 +312,16 @@ def control(n):
 
 dG_control = np.array([control(n) for n in range(7)])
 print("control ΔG / kJ/mol:", np.round(dG_control))
+
+# %% [markdown]
+# The clusters of the control experiment, each optimised in the continuum. You do not need to
+# understand the code.
+
+# %%
+@viz.sliders(n=(0, 6))
+def show_control(n=3):
+    print(f"H2O with {n} more water molecule(s): ΔG = {dG_control[n]:.1f} kJ/mol")
+    viz.view(tl.microsolvate(h2o, n, solvent="water"))
 
 # %% [markdown]
 # **Question.** Are the ions to blame?
@@ -255,6 +343,17 @@ print("control ΔG / kJ/mol:", np.round(dG_control))
 #
 # $$\mathrm{2\,H_2O(H_2O)_n \rightleftharpoons H_3O^+(H_2O)_n + OH^-(H_2O)_n}$$
 #
+# The menu shows the species of this reaction for $n = 3$, all optimised in the continuum. You do
+# not need to understand the code.
+
+# %%
+viz.view({
+    "reactant (twice): H2O(H2O)3": tl.microsolvate(h2o, 3, solvent="water"),
+    "product: H3O+(H2O)3": tl.microsolvate(h3o, 3, solvent="water"),
+    "product: OH-(H2O)3": tl.microsolvate(oh, 3, solvent="water"),
+})
+
+# %% [markdown]
 # ### Exercise: Equal surroundings
 #
 # Does the series converge when both sides have the same number of explicit water molecules?
@@ -300,13 +399,21 @@ ax.legend(frameon=False);
 # molecules removes only the error of the first shell. The errors of GFN2-xTB, of the
 # continuum around the cluster, and of using a single structure for each cluster remain.
 
+# %% [markdown]
+# The error budget of this part collects three effects on $\Delta_\mathrm{r}G$ of the
+# autoprotolysis. Each entry "X instead of Y" gives $\Delta_\mathrm{r}G$ with X minus
+# $\Delta_\mathrm{r}G$ with Y; the upper axis shows the factor in $K$.
+
 # %%
-tl.budget.add("bare ions instead of six explicit waters per ion", dG_equal[0] - dG_equal[6], "autoprotolysis, GFN2-xTB/ALPB", part=7)
+tl.budget.add("bare ions instead of six waters per ion", dG_equal[0] - dG_equal[6], "equal surroundings")
+tl.budget.add("waters from the liquid instead of equal surroundings", dG_explicit[6] - dG_equal[6], "six waters per ion")
+tl.budget.add("GFN2-xTB/ALPB instead of measured", dG_equal[6] - 99.8, "six waters per ion, equal surroundings")
 tl.budget.plot();
 
 # %% [markdown]
 # ## What to take away
 #
+# - A cation donates hydrogen bonds to water, an anion accepts them, each in a definite direction and at an O···O distance near 2.5 Å. A continuum has no such directions.
 # - The continuum fails in the first solvation shell of small ions. Explicit water molecules there remove most of the error.
 # - A solvent molecule taken from the liquid brings a change of reference state with it, and the error of the continuum for the solvent itself.
 # - A control experiment, the same calculation without the ion, shows where an error comes from. With equal surroundings on both sides it largely cancels.

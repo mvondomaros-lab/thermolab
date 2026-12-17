@@ -28,19 +28,23 @@ T = 298.15  # K
 # ## A guest in its host
 #
 # In the lecture, bromobenzene slipped into the ring-shaped, fourfold charged host CBPQT⁴⁺ in
-# water. Measured: $\Delta G = -21$ kJ/mol, for a concentration of 1 mol/L. This notebook computes at
-# 1 bar, where the same measurement reads
+# water. Measured: $\Delta G = -21$ kJ/mol, with every species at 1 mol/L. The formulas of Part 1
+# use another concentration: that of an ideal gas at 1 bar, 0.040 mol/L. Dilution makes
+# binding harder, and at this concentration the same measurement reads
 #
 # $$\Delta G = -13\ \text{kJ/mol}.$$
 #
-# (A gas at 1 bar is 25 times more dilute than 1 mol/L, and dilution makes binding harder. Part 6
-# calculates the 8 kJ/mol.) In the lecture you saw a published calculation. Now it is your turn.
+# (Part 6 calculates the 8 kJ/mol.) Every $\Delta G$ of host and guest in this part is for **water**;
+# "1 bar" only states the concentration. Only two small test complexes in the middle of the part are in
+# the gas phase. In the lecture you saw a published
+# calculation. Now it is your turn.
 
 # %% [markdown]
 # So far every calculation started from a SMILES. That works here too, but the complex has 84 atoms,
 # and the search for its structure keeps the hub busy for several minutes. Host, guest and complex
-# have therefore been computed beforehand, with GFN2-xTB in a continuum model of water, which
-# includes the solvation in the electronic energy. `tl.reference.load` reads them.
+# have therefore been computed beforehand, with GFN2-xTB in a continuum model of water: a
+# medium with the permittivity of water surrounds the molecule (more in Part 6). The electronic energy
+# then includes the solvation. `tl.reference.load` reads the results.
 
 # %%
 host_result = tl.reference.load("CBPQT", level="gfn2-xtb", solvent="water")
@@ -164,9 +168,9 @@ S_mode = thermo.oscillator_entropy(nu_try, T) * N_A
 print(f"{nu_try:.0f} cm⁻¹: S = {S_mode:.1f} J/(mol K)")
 
 # %% [markdown] answer
-# At about 92 cm⁻¹. The methyl rotor is a yardstick, not a limit: a heavier group can have more
-# entropy. But the harmonic entropy has no limit at all. Every further halving of the wavenumber adds
-# $N k_\mathrm{B}\ln 2 = 5.8$ J/(mol K) and lowers $G$ by $N k_\mathrm{B}T\ln 2 = 1.7$ kJ/mol. The
+# At about 92 cm⁻¹. A heavier group that rotates freely can have more entropy than a methyl group,
+# but its entropy is still finite. The harmonic entropy has no limit. Every further halving of the
+# wavenumber adds $N k_\mathrm{B}\ln 2 = 5.8$ J/(mol K) and lowers $G$ by $N k_\mathrm{B}T\ln 2 = 1.7$ kJ/mol. The
 # lowest mode of the complex lies at 7 cm⁻¹.
 
 # %% [markdown]
@@ -209,7 +213,8 @@ def models(cutoff=100.0, T=300.0):
 # %% [markdown]
 # ## Stiff and soft complexes
 #
-# Before the repairs go back to the host, try them on two simple complexes. Two nonlinear
+# Before the repairs go back to the host, try them on two simple complexes, this time in the gas
+# phase, without any water. Two nonlinear
 # molecules have $2\times 6$ translations and rotations; their complex has 6. The six lost motions
 # become six new vibrations of the molecules against each other.
 #
@@ -261,7 +266,7 @@ viz.modes(stack_result)
 # structure is a minimum. A negative number in this list would stand for an imaginary
 # wavenumber: the energy then falls along the mode, and the structure is a saddle point (Part 8).
 #
-# The lowest mode of the stack lies at 6 cm⁻¹. **Estimate its entropy** in the harmonic model at
+# The lowest mode of the stack lies near 6 cm⁻¹. **Estimate its entropy** in the harmonic model at
 # 298 K, in J/(mol K). Start from the result of your hunt: a mode at 92 cm⁻¹ contributes
 # 15.1 J/(mol K).
 
@@ -277,7 +282,7 @@ tl.estimate("entropy of the 6 cm⁻¹ mode", my_estimate, S_softest, "J/(mol K)"
 # mode.
 
 # %% [markdown]
-# ### Exercise: Is the complex stable at 1 bar?
+# ### Exercise: Is the complex stable in the gas at 1 bar?
 #
 # The function `association` sets up the reaction A + B → AB with the model `vib` at the
 # temperature `T`. Compute the association free energy of both complexes with Grimme's model,
@@ -307,9 +312,29 @@ print(f"ring stack:  ΔG = {stack_harmonic.dG:5.1f} kJ/mol (harmonic), {stack_gr
 # 74 cm⁻¹ and above, where the models differ little. For the two rings it changes $\Delta G$ by 13 kJ/mol, more than two powers of ten in $K$,
 # and turns the sign: at 298 K and 1 bar the harmonic model says that the complex forms,
 # Grimme's model that it does not.
+#
+# ### Up to which temperature?
+#
+# Cooling favours the complex. **Find the temperature** up to which the ring stack is stable at
+# 1 bar: change `T_try` and run the cell again until $\Delta G = 0$, first with Grimme's model, then
+# with the harmonic one. How far apart are the two temperatures? (Truhlar's model is printed for
+# comparison.)
+
+# %%
+T_try = 300.0  # K: change this value and run the cell again
+
+for model in ["harmonic", "grimme", "truhlar"]:
+    dG_try = association(benzene_result, c6f6_result, stack_result, vib=model, T=T_try).dG
+    print(f"T = {T_try:.0f} K, {model:9s} ΔG = {dG_try:5.1f} kJ/mol")
+
+# %% [markdown] answer
+# About 225 K with Grimme's model and 350 K with the harmonic one: 125 K apart. Truhlar's model gives
+# 185 K. Between 185 and 350 K the treatment of a few soft modes decides whether the complex exists.
 
 # %% [markdown]
 # ## Back to the host
+#
+# Back to the complex in water.
 #
 # ### Exercise: The repair
 #
@@ -318,6 +343,9 @@ print(f"ring stack:  ΔG = {stack_harmonic.dG:5.1f} kJ/mol (harmonic), {stack_gr
 #
 # 1. with Grimme's model,
 # 2. with Truhlar's model.
+#
+# Before you run the cell, decide: will the repair move $\Delta G$ towards the measured −13 kJ/mol or
+# away from it?
 
 # %%
 # HINT: `host_guest` takes the name of the model: `"grimme"` or `"truhlar"`.
@@ -329,12 +357,10 @@ for name, reaction in [("harmonic", hg_harmonic), ("grimme", hg_grimme), ("truhl
     print(f"{name:9s} thermal contribution {reaction.dG - reaction.dE:5.1f} kJ/mol, ΔG = {reaction.dG:5.1f} kJ/mol")
 
 # %% [markdown]
-# The measured value is −13 kJ/mol. The better models have made the result *worse*.
-#
-# **Question.** Were the repairs a mistake?
+# **Question.** Compare the three results with the measured −13 kJ/mol. Were the repairs a mistake?
 
 # %% [markdown] answer
-# No. In the harmonic model the entropy of a soft mode grows without limit, but a guest in a ring
+# The better models have made the result *worse*, but they were no mistake. In the harmonic model the entropy of a soft mode grows without limit, but a guest in a ring
 # has only limited room. This weakness does not disappear because the sum fits. If a better model
 # moves the result away from the measurement, a second error is probably hiding, with the opposite
 # sign. The two had cancelled each other.
@@ -355,17 +381,18 @@ viz.view({"inside": complex_result, "outside": outside_result})
 dE_outside = (outside_result.energy - complex_result.energy) * HARTREE_KJ_PER_MOL
 print(f"GFN2-xTB: moving the guest out of the ring costs {dE_outside:.1f} kJ/mol")
 
+# %% [markdown] answer: What does this say about the fast method?
+# It costs nothing at all! Inside, the guest touches the ring on all sides; that should be worth
+# something. In density functional theory (r²SCAN-3c) the same step costs 76 kJ/mol. The second
+# suspect is caught.
+
 # %% [markdown]
-# Nothing at all! Inside, the guest touches the ring on all sides; that should be worth something. In
-# density functional theory (r²SCAN-3c) the same step costs 76 kJ/mol. The second suspect is
-# caught.
-#
 # ### Exercise: A better energy
 #
 # As in Part 2, keep the cheap frequencies and exchange the electronic energy. We have optimised host,
 # guest and complex with density functional theory, on the Marburg computing cluster:
-# about two hours on 16 cores. The water is again a continuum, and for it there are two good
-# models, SMD and COSMO-RS. We have run both.
+# about two hours on 16 cores. As before, the molecules are in a continuum model of water. For
+# DFT there are two good ones, SMD and COSMO-RS. We have run both.
 #
 # The function `host_guest_dft(vib, water)` uses these energies. Complete it, following the line for
 # the host:
@@ -408,14 +435,15 @@ print(f"binding energy: {hg_grimme.dE:.0f} (GFN2-xTB), {dft_smd.dE:.0f} (DFT, SM
 # ```
 #
 # At the new structure, two more calculations give the energy without water (`! r2SCAN-3c`) and the
-# solvation energy of COSMO-RS (`! COSMORS(water)`). The parts in kJ/mol:
+# solvation energy of COSMO-RS (`! COSMORS(water)`). They split the binding energy in water into
+# two parts, in kJ/mol:
 #
-# | | binding in the gas phase | water | sum |
+# | | binding without water | effect of water | binding in water |
 # |---|---|---|---|
 # | SMD | −92 | +13 | −79 |
 # | COSMO-RS | −92 | +19 | −73 |
 #
-# The guest is bound less well in water than in the gas phase, because ring and guest have to give up
+# Water weakens the binding, because ring and guest have to give up
 # water. The two models disagree about how much. Both are least certain for highly charged molecules
 # such as this host; COSMO-RS in ORCA was fitted to neutral ones.
 
@@ -466,23 +494,11 @@ ax.legend(frameon=False, loc="lower right");
 # Source: M. Bursch, J.-M. Mewes, A. Hansen, S. Grimme, *Angew. Chem. Int. Ed.* **2022**, 61, e202205735.
 
 # %%
-tl.budget.add(
-    "soft modes: harmonic instead of Grimme", hg_harmonic.dG - hg_grimme.dG,
-    "bromobenzene in CBPQT(4+)", part=3,
-)
-tl.budget.add(
-    "soft modes: Truhlar instead of Grimme", hg_truhlar.dG - hg_grimme.dG,
-    "bromobenzene in CBPQT(4+)", part=3,
-)
-tl.budget.add(
-    "energy and water: GFN2-xTB instead of DFT", hg_grimme.dG - dft_cosmors.dG,
-    "bromobenzene in CBPQT(4+)", part=3,
-)
-tl.budget.add(
-    "water: SMD instead of COSMO-RS", dft_smd.dG - dft_cosmors.dG,
-    "bromobenzene in CBPQT(4+)", part=3,
-)
-tl.budget.plot();
+tl.budget.add("soft modes: harmonic instead of Grimme", hg_harmonic.dG - hg_grimme.dG)
+tl.budget.add("soft modes: Truhlar instead of Grimme", hg_truhlar.dG - hg_grimme.dG)
+tl.budget.add("energy and water: GFN2-xTB instead of DFT", hg_grimme.dG - dft_cosmors.dG)
+tl.budget.add("water: SMD instead of COSMO-RS", dft_smd.dG - dft_cosmors.dG)
+tl.budget.plot(title="bromobenzene in CBPQT⁴⁺");
 
 # %% [markdown]
 # ## What to take away
@@ -532,30 +548,6 @@ tl.budget.plot();
 # the methanol dimer move $\Delta G$ by 6 kJ/mol and the temperature of the sign change by 24 K.
 # (Acetic acid, `CC(=O)O`, ends at a structure with two imaginary modes; Part 8 shows how to leave
 # such a structure.)
-
-# %% [markdown]
-# ### Up to which temperature?
-#
-# The next cell draws $\Delta G$ against $T$ of the ring stack for the three models.
-
-# %%
-temperatures = np.linspace(150, 400, 21)  # K
-fig, ax = plt.subplots(figsize=(5.5, 3.4), layout="constrained")
-for model in ["harmonic", "grimme", "truhlar"]:
-    dG = [association(benzene_result, c6f6_result, stack_result, vib=model, T=t).dG for t in temperatures]
-    ax.plot(temperatures, dG, label=model)
-ax.axhline(0, color="0.5", lw=0.8)
-ax.set_xlabel("T / K")
-ax.set_ylabel("ΔG / kJ mol$^{-1}$")
-ax.legend(frameon=False);
-
-# %% [markdown]
-# Up to which temperature is the ring stack stable at 1 bar?
-
-# %% [markdown] answer: Notes: Up to which temperature?
-# It depends on the model: up to about 350 K with harmonic vibrations, 225 K with Grimme's model,
-# 185 K with Truhlar's. In between, the treatment of a few soft modes decides whether the complex
-# exists.
 
 # %% [markdown]
 # ### Build your own repair

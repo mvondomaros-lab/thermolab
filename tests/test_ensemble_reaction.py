@@ -8,6 +8,7 @@ import pytest
 
 import thermolab as tl
 from thermolab import thermo
+from thermolab._options import InvalidInput
 from thermolab.constants import HARTREE_KJ_PER_MOL, R
 
 T0 = 298.15
@@ -153,6 +154,82 @@ def test_pictures_show_the_broad_side_without_mirroring():
     assert np.linalg.det(rotation) == pytest.approx(1)
     spread = np.std(molecule.coords @ rotation, axis=0)
     assert spread[0] >= spread[1] >= spread[2]
+
+
+def _butane_like_scan():
+    """A scan with anti at 180 degrees and two gauche wells of different depth, as for butane."""
+    angles = np.linspace(-180, 180, 37)
+    phi = np.radians(angles)
+    energies = 7.7 + 4.0 * np.cos(phi) + 2.2 * np.cos(2 * phi) + 6.1 * np.cos(3 * phi)
+    return angles, energies - energies.min()
+
+
+def test_cosine_fit_follows_a_symmetric_scan_without_sines():
+    angles, energies = _butane_like_scan()
+    fit = tl.viz.fit_cosines(angles, energies, terms=3)
+    assert fit.terms == 3 and fit.rms < 1e-9 and fit.largest < 1e-9
+    assert fit(angles) == pytest.approx(energies)
+    assert fit.coefficients[1:] == pytest.approx([4.0, 2.2, 6.1])
+    # with sines added, their coefficients vanish: V(phi) = V(-phi)
+    phi = np.radians(angles)
+    design = np.column_stack(
+        [np.cos(k * phi) for k in range(4)] + [np.sin(k * phi) for k in (1, 2, 3)]
+    )
+    assert np.linalg.lstsq(design, energies, rcond=None)[0][4:] == pytest.approx(0, abs=1e-9)
+    # one cosine cannot describe wells of different depth
+    assert tl.viz.fit_cosines(angles, energies, terms=1).largest > 5
+    with pytest.raises(InvalidInput):
+        tl.viz.fit_cosines(angles, energies, terms=0)
+
+
+def test_scan_view_links_slider_curve_and_frames(monkeypatch):
+    import json
+    import re
+
+    import IPython.display
+    import matplotlib
+
+    matplotlib.use("agg")
+    import matplotlib.pyplot as plt
+
+    angles, energies = _butane_like_scan()
+    molecule = tl.Molecule.from_smiles("CCCC")
+    shown = []
+    monkeypatch.setattr(IPython.display, "display", shown.append)
+    before = plt.get_fignums()
+    tl.viz.scan(angles, energies, [molecule] * len(angles), terms=3)
+    tl.viz.scan(angles, energies, [molecule] * len(angles))
+    assert plt.get_fignums() == before  # no figure is left to appear a second time
+    first, second = (s.data for s in shown)
+    data = json.loads(re.search(r"var data = (\{.*?\}), tries", first).group(1))
+    assert len(data["x"]) == len(data["angles"]) == 37
+    assert all(0 < x < 1 for x in data["x"]) and all(0 < y < 1 for y in data["y"])
+    assert data["x"] == sorted(data["x"])  # the marker moves to the right with the angle
+    lowest, highest = int(np.argmin(energies)), int(np.argmax(energies))
+    assert data["y"][lowest] > data["y"][highest]  # higher energy: higher on the picture
+    assert f'id="tlscan_{data["id"]}"' in first and f"viewer_{data['viewer']}" in first
+    assert 'max="36"' in first and "addModelsAsFrames" in first and "setFrame" in first
+    other = json.loads(re.search(r"var data = (\{.*?\}), tries", second).group(1))
+    assert other["id"] != data["id"] and other["viewer"] != data["viewer"]
+    with pytest.raises(InvalidInput, match="as many angles"):
+        tl.viz.scan(angles, energies, [molecule])
+
+
+def test_rotor_models_draw_levels_and_three_entropies():
+    import matplotlib
+
+    matplotlib.use("agg")
+    import matplotlib.pyplot as plt
+
+    inertia = 2.6e-47
+    left, right = tl.viz.rotor_models(2.2, inertia, fold=3, V_max=16)
+    assert left.get_ylim() == (0, 16)
+    free = thermo.free_rotor(inertia, T0, sigma=3).S * tl.constants.N_A
+    lines = [line for line in right.get_lines() if line.get_ydata()[0] == pytest.approx(free)]
+    assert len(lines) == 1
+    labels = [t.get_text() for t in right.get_xticklabels()]
+    assert labels[0].startswith("oscillator") and labels[1].startswith("hindered rotor")
+    plt.close("all")
 
 
 def test_host_guest_binding_energies_of_part_3():

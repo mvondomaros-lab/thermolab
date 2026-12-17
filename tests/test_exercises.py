@@ -26,46 +26,129 @@ def test_every_exercise_has_title_hints_and_solution():
 
 
 def test_hint_and_solution_print(capsys):
-    tl.hint("1.4")
+    tl.hint("1.3")
     first = capsys.readouterr().out
-    assert "Hint 1 of 2 for exercise 1.4, A wrong symmetry number" in first
-    assert 'tl.hint("1.4", 2)' in first
-    tl.hint("1.4", 2)
-    assert 'tl.solution("1.4")' in capsys.readouterr().out
-    tl.solution("1.4")
+    assert "Hint 1 of 2 for exercise 1.3, A wrong symmetry number" in first
+    assert 'tl.hint("1.3", 2)' in first
+    tl.hint("1.3", 2)
+    assert 'tl.solution("1.3")' in capsys.readouterr().out
+    tl.solution("1.3")
     assert "benzene_wrong = tl.thermochemistry(benzene_result, sigma=1)" in capsys.readouterr().out
 
 
 def test_unknown_exercise_lists_the_part(capsys):
     tl.hint("1.99")
     out = capsys.readouterr().out
-    assert 'no exercise "1.99"' in out and "1.4  A wrong symmetry number" in out
+    assert 'no exercise "1.99"' in out and "1.3  A wrong symmetry number" in out
 
 
 # ---- error budget ----------------------------------------------------------
 
 
-def test_budget_ordered_by_part_and_without_duplicates(tmp_path, monkeypatch):
-    monkeypatch.setenv("THERMOLAB_BUDGET", str(tmp_path / "budget.json"))
+@pytest.fixture
+def empty_budget(tmp_path, monkeypatch):
+    """An empty budget, and no file written anywhere."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("THERMOLAB_CACHE", str(tmp_path / "cache"))
+    budget.reset()
+    yield
+    budget.reset()
+    assert not (tmp_path / "cache").exists() and list(tmp_path.iterdir()) == []
+
+
+def test_budget_keeps_the_order_of_adding_and_no_duplicates(empty_budget):
     assert budget.table().empty
-    budget.add("b", 2.0, part=3)
-    budget.add("a", 1.234567, part=1)
-    budget.add("b", 2.5, part=3)  # running a notebook again replaces the entry
+    budget.add("b", 2.0)
+    budget.add("a", 1.234567, "an example")
+    budget.add("b", 2.5)  # running a cell again replaces the entry and keeps its place
     frame = budget.table()
-    assert list(frame.index) == ["a", "b"]
+    assert list(frame.index) == ["b", "a"]
+    assert list(frame.columns) == ["effect on G / kJ/mol", "factor in K", "example", "note"]
     assert frame.loc["a", "effect on G / kJ/mol"] == 1.23
     assert frame.loc["b", "effect on G / kJ/mol"] == 2.5
+    assert frame.loc["a", "example"] == "an example"
     budget.reset()
     assert budget.table().empty
 
 
-def test_budget_refuses_values_from_unfinished_exercises(tmp_path, monkeypatch):
-    monkeypatch.setenv("THERMOLAB_BUDGET", str(tmp_path / "budget.json"))
+def test_budget_ignores_the_part_of_older_notebooks(empty_budget):
+    budget.add("a", 1.0, "example", part=4)
+    assert "part" not in budget.table().columns
+
+
+def test_budget_refuses_values_from_unfinished_exercises(empty_budget):
     with pytest.raises(ValueError, match="unfinished"):
-        budget.add("mean of an empty table", float("nan"), part=6)
+        budget.add("mean of an empty table", float("nan"))
     with pytest.raises(TypeError):
-        budget.add("an unfinished line", ..., part=6)
+        budget.add("an unfinished line", ...)
     assert budget.table().empty
+
+
+def _texts(ax):
+    return [t.get_text() for t in ax.texts]
+
+
+@pytest.mark.parametrize(
+    "effects",
+    [[1.6], [3.4, 8.0, 0.3], [1.6, 0.9, 3.4, -8.0], [-230.0, -36.0, 1.0], []],
+)
+def test_budget_plot_signed_bars_inside_the_axes(empty_budget, effects):
+    import matplotlib
+
+    matplotlib.use("agg")
+    import matplotlib.pyplot as plt
+
+    from thermolab.reaction import decade
+
+    for k, effect in enumerate(effects):
+        budget.add(f"assumption number {k} with a rather long name, X instead of Y", effect, "ex")
+    ax = budget.plot(title="Part 4")
+    figure = ax.figure
+    figure.canvas.draw()
+    renderer = figure.canvas.get_renderer()
+    bars = list(ax.containers[0])
+    assert [b.get_width() for b in bars] == effects  # signed, in the order of adding
+    assert ax.yaxis_inverted() and all(b.get_y() < c.get_y() for b, c in zip(bars, bars[1:]))
+    beyond = [b.get_facecolor() != bars[0].get_facecolor() for b in bars] if bars else []
+    if len(effects) == 4:  # only the last one lies outside the band
+        assert beyond == [False, False, False, True]
+    assert ("factor 10 in K" in " ".join(_texts(ax))) and len(effects) == len(ax.texts) - 1
+    values = [t for t in ax.texts if t.get_text()[0] in "+\u2212"]
+    assert sorted(t.get_text() for t in values) == sorted(budget._value_text(e) for e in effects)
+    # nothing leaves the axes or the figure, and no two texts overlap
+    inside = ax.get_window_extent(renderer)
+    boxes = [t.get_window_extent(renderer) for t in ax.texts]
+    for box in boxes:
+        assert inside.x0 <= box.x0 and box.x1 <= inside.x1
+    for i, a in enumerate(boxes):
+        assert not any(a.overlaps(b) for b in boxes[i + 1 :])
+    whole = figure.bbox
+    for item in [*ax.get_yticklabels(), ax.title, ax.xaxis.label]:
+        box = item.get_window_extent(renderer)
+        assert whole.x0 <= box.x0 and box.x1 <= whole.x1 and box.y1 <= whole.y1
+    assert ax.get_xlim()[0] <= -decade() and ax.get_xlim()[1] >= decade()
+    plt.close(figure)
+
+
+def test_budget_plot_upper_axis_in_powers_of_ten_or_pKa(empty_budget):
+    import matplotlib
+
+    matplotlib.use("agg")
+    import matplotlib.pyplot as plt
+
+    from thermolab.reaction import decade
+
+    budget.add("a", -2 * decade())
+    for pKa, label, sign in [(False, "factor in K", -1), (True, "error in pKa units", 1)]:
+        ax = budget.plot(pKa=pKa)
+        ax.figure.canvas.draw()
+        top = ax.child_axes[0]
+        assert top.get_xlabel() == label
+        # a higher Delta G lowers K by powers of ten and raises the pKa
+        expected = sorted(sign * x / decade() for x in ax.get_xlim())
+        assert sorted(top.get_xlim()) == pytest.approx(expected)
+    assert budget._power_of_ten(2.0) == "$10^{2}$" and budget._power_of_ten(0.5) == ""
+    plt.close("all")
 
 
 # ---- build tool ------------------------------------------------------------
@@ -284,11 +367,10 @@ def test_difference_of_two_results_is_rounded_after_subtraction():
     assert a.table().index.name == "D2O"
 
 
-def test_budget_shows_readable_factors_and_full_notes(tmp_path, monkeypatch):
-    monkeypatch.setenv("THERMOLAB_BUDGET", str(tmp_path / "budget.json"))
+def test_budget_shows_readable_factors_and_full_notes(empty_budget):
     long_note = "nearly free rotor; ethane and methanol: below 1 kJ/mol each"
-    budget.add("small", 0.6, part=1, note=long_note)
-    budget.add("large", -190.0, part=2)
+    budget.add("small", 0.6, note=long_note)
+    budget.add("large", -190.0)
     frame = budget.table()
     assert frame["factor in K"].tolist() == ["1.27", "1.9e33"]
     assert long_note in frame._repr_html_() and long_note in repr(frame)
@@ -325,8 +407,20 @@ def test_notes_for_dictionaries_and_conditions(shell, capsys):
 # ---- estimates and sliders --------------------------------------------------
 
 
+def test_estimates_have_their_own_file(tmp_path, monkeypatch):
+    import importlib
+
+    estimates = importlib.import_module("thermolab.estimates")
+
+    monkeypatch.delenv("THERMOLAB_ESTIMATES", raising=False)
+    monkeypatch.setenv("THERMOLAB_CACHE", str(tmp_path / "cache"))
+    assert estimates._path() == tmp_path / "cache" / "estimates.json"
+    monkeypatch.setenv("THERMOLAB_ESTIMATES", str(tmp_path / "mine.json"))
+    assert estimates._path() == tmp_path / "mine.json"
+
+
 def test_first_estimate_counts(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("THERMOLAB_BUDGET", str(tmp_path / "budget.json"))
+    monkeypatch.setenv("THERMOLAB_ESTIMATES", str(tmp_path / "estimates.json"))
     tl.estimate("barrier", None, 12.0, "kJ/mol")
     out = capsys.readouterr().out
     assert "in place of None" in out and "3 points within 10 % of the result" in out

@@ -81,33 +81,38 @@ print(f"harmonic model: S changes by {S_harmonic - hexane_thermo.S:+.1f} J/(mol 
 print(f"minima found:   {n_minima}")
 
 # %% [markdown]
-# **Question.** Which suspect can explain 28 J/(mol K)?
+# **Question.** Which suspect can explain 28 J/(mol K)? (You can look at all minima that were found in
+# the section *Back to hexane*.)
 
 # %% [markdown] answer
 # The structure. The all-anti chain has the point group $C_{2h}$, so $\sigma = 2$ is right;
 # $\sigma = 1$ would be wrong and would still add only 5.8 J/(mol K). The vibrational model
 # changes $S$ by 5 J/(mol K). But the search found 10 minima, and the calculation used one
-# of them. Hexane is a mixture of conformers. The next section works out what such a mixture
-# does, for the simplest case.
+# of them. Hexane is a mixture of conformers. The next section works out what such a mixture does, for
+# the simplest case.
 
 # %% [markdown]
 # ## n-Butane, well by well
 #
 # Butane has one C–C–C–C torsion. Scan its dihedral angle over a full turn, as for
-# ethane in Part 4. Atoms 0 to 3 are the four carbon atoms.
+# ethane in Part 4. Atoms 0 to 3 are the four carbon atoms. The green line is a sum of three
+# cosines, $c_0 + \sum_{k=1}^{3} a_k\cos k\varphi$, fitted to the scan (`terms=3`).
 
 # %%
 butane = tl.Molecule.from_smiles("CCCC", name="butane")
 butane_result = tl.optfreq(butane)
 scan_angles, scan_energies, scan_structures = tl.scan(butane_result, (0, 1, 2, 3), steps=37)
-viz.torsion(scan_angles, scan_energies)
-viz.view_frames(scan_structures)
+viz.scan(scan_angles, scan_energies, scan_structures, terms=3)
 
 # %% [markdown]
-# Three minima: *anti* at 180° and two *gauche* minima near ±70°, which are mirror
-# images of each other. The barriers between them are several $k_\mathrm{B}T$ high, so
-# the molecule spends nearly all its time in one of the three wells. Each well is a
-# conformer with its own vibrations and its own $G_c$.
+# Three minima: *anti* at 180°, which appears at both ends of the axis because −180° and 180° are the
+# same angle, and two *gauche* minima near ±70°, which are mirror images of each other. The barriers between them are several $k_\mathrm{B}T$ high, so
+# the molecule spends nearly all its time in one of the three wells.
+#
+# The single cosine of Part 4 has three wells of equal depth and cannot describe this curve.
+# Three cosines follow the scan within 0.7 kJ/mol. With wells of different depth, a simpler
+# description takes the molecule well by well: each well is a conformer with its own vibrations
+# and its own $G_c$.
 #
 # ### An estimate first
 #
@@ -120,7 +125,7 @@ viz.view_frames(scan_structures)
 # $G_c$, with the quasi-RRHO model of Part 3 for the vibrations.
 #
 # **Estimate the percentage of gauche butane** at 298 K: the molecules in both gauche wells
-# together, in percent. Read off the picture how much higher the gauche wells lie, and compare
+# together, in percent. Read off the scan points how much higher the gauche wells lie, and compare
 # with the dashed line, $k_\mathrm{B}T$ per molecule, 2.48 kJ/mol per mole.
 
 # %%
@@ -237,7 +242,7 @@ viz.view({f"conformer {i + 1}": member for i, member in enumerate(hexane_search.
 hexane_ensemble = tl.refine(hexane_search)
 
 my_estimate = None  # kJ/mol, without the sign
-tl.estimate("G_min − G of hexane", my_estimate, hexane_ensemble.G_min - hexane_ensemble.G, "kJ/mol")
+tl.estimate("G_min − G of hexane", my_estimate, hexane_ensemble.G_min - hexane_ensemble.G, "kJ/mol", tolerance=0.4)
 
 # %% [markdown] answer: How to estimate it
 # Three torsions, each about 1.26 kJ/mol as in butane: about 3.8 kJ/mol. The calculation
@@ -281,7 +286,8 @@ print("measured:       S = 388.8 J/(mol K)")
 # conformer. $G = H - TS$ gains less than $T\Delta S$.
 
 # %%
-tl.budget.add("lowest conformer instead of ensemble", hexane_ensemble.G_min - hexane_ensemble.G, "n-hexane", part=5)
+tl.budget.add("lowest conformer instead of ensemble", hexane_ensemble.G_min - hexane_ensemble.G, "n-hexane")
+tl.budget.plot();
 
 # %% [markdown]
 # ## Two fluorine atoms: 1,2-difluoroethane
@@ -331,6 +337,9 @@ dfe_dft = tl.Ensemble(
 print(f"B3LYP-D4: anti {dfe_dft.populations[0]:.2f}, gauche {dfe_dft.populations[1]:.2f}")
 
 # %% [markdown]
+# **Question.** Which conformer is the lower one, and which of the two methods do you believe?
+
+# %% [markdown] answer
 # DFT finds 91 % gauche, GFN2-xTB 29 %. Measurements agree with DFT: gauche lies 2.4–3.4 kJ/mol
 # *below* anti, the *gauche effect*. In the usual explanation, each C–H bond in the gauche
 # conformer lies opposite a C–F bond and donates electron density into its empty antibonding
@@ -340,12 +349,7 @@ print(f"B3LYP-D4: anti {dfe_dft.populations[0]:.2f}, gauche {dfe_dft.populations
 # %%
 dG_gauche_xtb = dfe_xtb.free_energies[1] - dfe_xtb.free_energies[0]
 dG_gauche_dft = gauche_dft_thermo.G - anti_dft_thermo.G
-tl.budget.add("conformer energies: GFN2-xTB instead of DFT", dG_gauche_xtb - dG_gauche_dft, "1,2-difluoroethane", part=5)
-
-# %% [markdown]
-# The error budget so far:
-
-# %%
+tl.budget.add("conformer energies: GFN2-xTB instead of DFT", dG_gauche_xtb - dG_gauche_dft, "1,2-difluoroethane")
 tl.budget.plot();
 
 # %% [markdown]
@@ -415,8 +419,8 @@ tl.budget.plot();
 # ### Which conformer of ethanediol is the lowest?
 #
 # For ethane-1,2-diol, HO–CH₂–CH₂–OH, the search finds three conformers. The menu shows them
-# under the letters A, B and C, ordered by the distance between the oxygen atoms. Look at each one and decide which has
-# the lowest $G$. A dashed line marks a hydrogen bond. You do not need to understand the code.
+# under the letters A, B and C, ordered by the distance between the oxygen atoms. A dashed line
+# marks a hydrogen bond. You do not need to understand the code.
 
 # %%
 diol = tl.Molecule.from_smiles("OCCO", name="1,2-ethanediol")
@@ -431,22 +435,28 @@ def show_conformer(conformer="A"):
     viz.view(diol_search.members[letters[conformer]])
 
 # %% [markdown]
-# Write down your choice, then run the next cell. The loop `for letter in "ABC":` runs the
-# indented line once for each letter.
-
-# %%
-diol_ensemble = tl.refine(diol_search)
-for letter in "ABC":
-    print(f"{letter}: G_c − G_min = {diol_ensemble.relative[letters[letter]]:.1f} kJ/mol, p = {diol_ensemble.populations[letters[letter]]:.2f}")
-
-# %% [markdown]
-# What makes the lowest conformer more stable than the other two? Compare the
-# three structures in the menu above.
+# Which conformer has the lowest $G$, and what makes it more stable than the other two? Decide
+# from the structures, then check with `tl.refine`.
 
 # %% [markdown] answer: Notes: Ethanediol
-# B is the lowest, because of an intramolecular hydrogen bond. B is gauche about the C–C bond,
-# which brings the two oxygen atoms close, and one O–H group points to the other oxygen atom
-# (H···O 2.4 Å). A is gauche as well, but both hydrogen atoms stay 2.9 Å from the other oxygen
+# **Start.** `diol_ensemble = tl.refine(diol_search)`; the letters of the menu pick the
+# conformers:
+#
+# ```python
+# for letter in "ABC":
+#     print(letter, diol_ensemble.relative[letters[letter]], diol_ensemble.populations[letters[letter]])
+# ```
+#
+# **Result.**
+#
+# | | A | B | C |
+# |---|---|---|---|
+# | $G_c - G_\text{min}$ / kJ/mol | 4.3 | 0.0 | 7.5 |
+# | population $p$ | 0.14 | 0.82 | 0.04 |
+#
+# **Explanation.** B is the lowest, because of an intramolecular hydrogen bond. B is gauche about the
+# C–C bond, which brings the two oxygen atoms close, and one O–H group points to the other oxygen
+# atom (H···O 2.4 Å). A is gauche as well, but both hydrogen atoms stay 2.9 Å from the other oxygen
 # atom; C is anti, with the oxygen atoms far apart.
 
 # %% [markdown]

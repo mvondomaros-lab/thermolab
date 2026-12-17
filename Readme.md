@@ -83,9 +83,9 @@ copies; edit them freely.
 
 Most parts follow the same pattern: try the obvious calculation, see that it
 disagrees with the measurement, test the possible causes, repair the model. The
-effects on G that you find go into an error budget, `tl.budget.plot()`, which grows
-from part to part and contains only what you have computed yourself
-(`tl.budget.reset()` empties it). Now and then you write down an estimate before you
+effects on G that you find go into the error budget of the notebook,
+`tl.budget.plot()`, which contains only what you have computed yourself
+(`tl.budget.reset()` empties it; a restart of the kernel as well). Now and then you write down an estimate before you
 see a result and collect points (`tl.estimates()`). For scale: at 298 K, a change of ΔG by 5.7 kJ/mol changes an equilibrium
 constant by a factor of 10.
 
@@ -120,7 +120,7 @@ It pulls the new version and refreshes `work/` without touching your work:
 - for a fresh copy of a single notebook, rename or delete yours and run
   `pixi run work`.
 
-Cached results and the error budget are kept.
+Cached results and your estimates are kept.
 
 After a manual installation: `git pull`, then `pixi install` and
 `pixi run work`.
@@ -140,7 +140,7 @@ This
   the folder if you do not need them),
 - discards every other local change in `~/thermolab` and checks out the
   current version,
-- empties the cache of calculations and the error budget
+- empties the cache of calculations and your estimates
   (`~/.cache/thermolab`),
 - and then installs as usual, with fresh notebooks in `work/`.
 
@@ -248,8 +248,8 @@ format; the syntax for exercises, hints and collapsed answers is described at
 the top of `tools/build_notebooks.py`), then run `pixi run build` and
 `pixi run test-notebooks`. Do not edit the `.ipynb` files in `notebooks/` by
 hand. The build also writes solved notebooks to `build/solutions/` (not
-tracked), which `pixi run test-notebooks` executes; their error-budget entries
-go to a temporary file. Hints and solutions are also written to
+tracked), which `pixi run test-notebooks` executes; their estimates
+go to a temporary file (`$THERMOLAB_ESTIMATES`). Hints and solutions are also written to
 `src/thermolab/data/exercises.json`. The reference data in `src/thermolab/data/` are produced
 by `reference/generate.py`.
 

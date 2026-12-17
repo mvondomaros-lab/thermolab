@@ -4,7 +4,7 @@ From a structure and its vibrational wavenumbers to U, H, S and G of an ideal
 gas, with exchangeable models for each contribution.
 """
 
-from . import budget, cache, constants, reference, rotor, thermo, viz
+from . import budget, cache, cavity, constants, placement, reference, rotor, thermo, viz
 from .calc import (
     conformers,
     dock,
@@ -23,6 +23,7 @@ from .io import example, read
 from .estimates import estimate, estimates
 from .ensemble import Ensemble, conformational_entropy, ensemble_free_energy, populations
 from .molecule import Molecule, symmetry_number_of
+from .placement import place
 from .reaction import Reaction, decade, factor_in_K, standard_state_shift
 from .thermo import Thermochemistry, ThermoWarning, thermochemistry
 
@@ -47,11 +48,14 @@ __all__ = [
     "budget",
     "check",
     "cache",
+    "cavity",
     "viz",
     "conformers",
     "frequencies",
     "microsolvate",
     "optfreq",
+    "place",
+    "placement",
     "read",
     "reference",
     "rotor",

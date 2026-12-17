@@ -18,9 +18,10 @@
 #
 # $$G_\text{soln}(\mathrm{X}) = \underbrace{G_\text{gas}(\mathrm{X})}_{\text{1 bar, Parts 1–5}} \;+\; \underbrace{N k_\mathrm{B}T\ln\frac{c^\circ k_\mathrm{B}T}{p^\circ}}_{\text{1 bar}\,\to\,1\ \mathrm{mol/L}} \;+\; \underbrace{\Delta G_\text{solv}(\mathrm{X})}_{\text{gas}\,\to\,\text{solution, same concentration}}$$
 #
-# The first cell loads NumPy, ThermoLab with its picture module `viz`, and a constant.
+# The first cell loads NumPy, matplotlib, ThermoLab with its picture module `viz`, and a constant.
 
 # %%
+import matplotlib.pyplot as plt
 import numpy as np
 
 import thermolab as tl
@@ -113,7 +114,8 @@ print(f"ΔG = {direct.dG:.1f} kJ/mol, pKa = {pKa_direct:.1f}, measured 4.76")
 # $10^{22}$ in $K_\mathrm{a}$.
 
 # %%
-tl.budget.add("pKa, direct route: C-PCM instead of measured", (pKa_direct - 4.76) * tl.decade(), "acetic acid", part=6)
+tl.budget.add("pKa, direct route: C-PCM instead of measured", (pKa_direct - 4.76) * tl.decade(), "acetic acid")
+tl.budget.plot(pKa=True);
 
 # %% [markdown]
 # ## Four suspects
@@ -203,6 +205,25 @@ print(f"ions:    A- {error_A:5.1f} kJ/mol, H3O+ {error_H3O:5.1f} kJ/mol")
 print(f"together: {solvation_units:.1f} pKa units")
 
 # %% [markdown]
+# The next cell draws the calculated against the measured solvation free energies. Points on the
+# diagonal are right. You do not need to understand the code.
+
+# %%
+measured = {"HA": -28.0, "H2O": -26.4, "A-": -324.7, "H3O+": -461.5}
+errors = {"HA": error_HA, "H2O": error_H2O, "A-": error_A, "H3O+": error_H3O}
+fig, ax = plt.subplots(figsize=(4.6, 4.2), layout="constrained")
+ax.plot([-500, 0], [-500, 0], color="0.6", lw=0.8)
+offsets = {"HA": (-28, 4), "H2O": (6, -14), "A-": (6, -12), "H3O+": (6, -12)}  # label positions
+for name, value in measured.items():
+    ax.plot(value, value + errors[name], "o", color="#4477AA")
+    ax.annotate(name, (value, value + errors[name]), xytext=offsets[name], textcoords="offset points")
+ax.set_xlim(-500, 0)
+ax.set_ylim(-500, 0)
+ax.set_aspect("equal")
+ax.set_xlabel(r"measured $\Delta G_\mathrm{solv}$ / kJ mol$^{-1}$")
+ax.set_ylabel(r"C-PCM $\Delta G_\mathrm{solv}$ / kJ mol$^{-1}$");
+
+# %% [markdown]
 # **Question.** Which suspect is guilty?
 
 # %% [markdown] answer
@@ -212,15 +233,66 @@ print(f"together: {solvation_units:.1f} pKa units")
 # 24 units; the gas phase shifts it down by 1.3. This accounts for the error of 22 units. The error of H₃O⁺ is the larger one.
 
 # %% [markdown]
+# ## Set the size of the ions
+#
+# How can a model be so wrong for an ion? Try it with the simplest continuum model of the lecture.
+# The Born model puts the charge $ze$ of the ion at the centre of a sphere with radius $a$:
+#
+# $$\Delta G_\text{Born} = -N\,\frac{z^2e^2}{8\pi\varepsilon_0 a}\left(1-\frac{1}{\varepsilon_r}\right).$$
+#
+# The sliders set the radii of acetate and of H₃O⁺. The Born model gives the solvation free energies of
+# the two ions; everything else in the cycle is measured. The marker shows the resulting
+# p$K_\mathrm{a}$ of acetic acid.
+#
+# **Your task.** Find radii that give 4.76, within 0.5. Then find a second pair, with a clearly
+# different radius of H₃O⁺ (by at least 0.1 Å).
+
+# %%
+game = tl.cavity.IonSizeGame(soln_species["A-"], soln_species["H3O+"])
+game.play()
+
+# %% [markdown]
+# **Your score.** The next cell draws your pairs on a map of all radii. In the green band the
+# p$K_\mathrm{a}$ is right. The star marks the two radii that reproduce the measured solvation free
+# energies.
+
+# %%
+game.score()
+
+# %% [markdown]
+# **Question.** By how many units does the p$K_\mathrm{a}$ change when the radius of H₃O⁺ changes by
+# 0.1 Å? And does a correct p$K_\mathrm{a}$ show that your radii are right?
+
+# %% [markdown] answer
+# Near 1.5 Å by about 5 units: vinegar would become a weaker acid than the ammonium ion. For an error
+# below one unit you would have to know the radius within 0.02 Å, but an ion has no sharp surface.
+#
+# No. Every pair in the green band gives the right p$K_\mathrm{a}$. If one ion is solvated too weakly
+# and the other too strongly, the two errors cancel in the sum. A single correct number does not
+# test a model; compare the solvation free energies of your pairs with the measured ones.
+#
+# C-PCM uses a cavity shaped like the molecule, not a sphere, but it too has to choose atomic radii.
+
+# %% [markdown]
 # ## The repair: a reference acid
 #
+# You cannot know the size of an ion well enough. The way out is a reaction in which it hardly matters.
 # Let acetic acid give its proton to the anion of a similar acid,
 # formic acid ($\mathrm{p}K_\mathrm{a} = 3.75$), instead of to water:
 #
 # $$\mathrm{HA + Ref^- \rightleftharpoons A^- + HRef},\qquad \mathrm{p}K_\mathrm{a}(\mathrm{HA}) = \mathrm{p}K_\mathrm{a}(\mathrm{HRef}) + \frac{\Delta_\mathrm{r}G}{N k_\mathrm{B}T\ln 10}.$$
 #
 # H₃O⁺ no longer appears, and the term with 55.3 drops out because water does not react.
-#
+# Formate and acetate differ by the methyl group only; both carry the charge on the COO⁻
+# group. Compare them in the menu:
+
+# %%
+viz.view({
+    "acetate": soln_species["A-"],
+    "formate": tl.reference.load("formate", LEVEL, solvent="water"),
+})
+
+# %% [markdown]
 # ### Exercise: Relative to formic acid
 #
 # Build the exchange reaction from `relative_species`, with the equation
@@ -245,7 +317,8 @@ print(f"ΔG = {exchange.dG:.1f} kJ/mol, pKa = {pKa_relative:.2f}, measured 4.76"
 # From 22 units to 1.5, with the same model and the same acetic acid.
 
 # %%
-tl.budget.add("pKa, relative to formic acid: C-PCM instead of measured", (pKa_relative - 4.76) * tl.decade(), "acetic acid", part=6)
+tl.budget.add("pKa, relative to formic acid: C-PCM instead of measured", (pKa_relative - 4.76) * tl.decade(), "acetic acid")
+tl.budget.plot(pKa=True);
 
 # %% [markdown]
 # **Question.** Where did the error go?
@@ -320,11 +393,24 @@ print(f"OH-:  {solvation('[OH-]', 'OH-'):6.1f} kJ/mol, measured -438.1")
 # %% [markdown]
 # For H₃O⁺ ALPB is better than C-PCM: 36 instead of 93 kJ/mol too weak. OH⁻ is 54 kJ/mol too weak.
 # For water ALPB is worse: 12 kJ/mol too strong, where C-PCM was right within 0.3. Every one of these
-# errors is several times the 5.7 kJ/mol that change $K$ by a factor of 10, except that of C-PCM for
-# water. Why small ions are so hard is the topic of the question *The Born model* at the end.
+# errors is at least twice the 5.7 kJ/mol that change $K$ by a factor of 10, except that of C-PCM for
+# water. The two sliders showed why small ions are so hard: every tenth of an Ångström counts.
+#
+# ### Twice the charge
+#
+# Your function gives −299 kJ/mol for hydrogencarbonate, HCO₃⁻. Carbonate, CO₃²⁻, has nearly the same
+# size but twice the charge. **Estimate its solvation free energy** with ALPB. The Born equation
+# helps.
 
 # %%
-tl.budget.plot();
+my_estimate = None  # kJ/mol, with its sign
+tl.estimate("solvation free energy of carbonate", my_estimate, solvation("[O-]C(=O)[O-]", "carbonate"), "kJ/mol")
+
+# %% [markdown] answer: How to estimate it
+# In the Born equation the solvation free energy grows with the square of the charge: twice the charge
+# gives four times the energy, $4 \times (-299) \approx -1200$ kJ/mol. ALPB gives −1102 kJ/mol. An
+# error of a few percent in this number would already be tens of kJ/mol: multiply charged ions are
+# the hardest case for a continuum.
 
 # %% [markdown]
 # ## What to take away
@@ -429,26 +515,14 @@ tl.budget.plot();
 # %% [markdown]
 # ### The Born model
 #
-# Why is a small ion so hard? The Born model of the lecture places a charge $ze$ in a spherical
-# cavity of radius $a$ inside a dielectric with relative permittivity $\varepsilon_r$:
-#
-# $$\Delta G_\text{Born} = -N\,\frac{z^2e^2}{8\pi\varepsilon_0 a}\left(1-\frac{1}{\varepsilon_r}\right).$$
-#
-# How does the result for a singly charged ion depend on $\varepsilon_r$ and on $a$? Which radius gives
+# How does the Born energy of a singly charged ion depend on the relative permittivity
+# $\varepsilon_r$ and on the radius $a$? Which radius gives
 # the measured $-438$ kJ/mol of OH⁻, and is it sensible? In crystals, OH⁻ behaves as a sphere of radius
 # 1.32 Å; the van der Waals radius of an oxygen atom is 1.52 Å.
 
 # %% [markdown] answer: Notes: The Born model
-# **Start.** The formula for one ion, then times $N_\mathrm{A}$:
-#
-# ```python
-# from scipy.constants import e, epsilon_0
-# from thermolab.constants import ANGSTROM, N_A
-#
-# def born(radius, eps_r):
-#     a = radius * ANGSTROM  # m
-#     return -(e**2) / (8 * np.pi * epsilon_0 * a) * (1 - 1 / eps_r) * N_A / 1000
-# ```
+# **Start.** `tl.cavity.born(1.5, eps_r=10)` is the Born energy in kJ/mol for a radius of 1.5 Å and
+# $\varepsilon_r = 10$.
 #
 # **Result** in kJ/mol:
 #

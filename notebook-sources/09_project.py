@@ -87,7 +87,8 @@ harmonic = dimerisation(vib="harmonic")
 truhlar = dimerisation(vib="truhlar")
 print(f"harmonic instead of Grimme: ΔG changes by {harmonic.dG - reference.dG:+.1f} kJ/mol")
 print(f"Truhlar instead of Grimme:  ΔG changes by {truhlar.dG - reference.dG:+.1f} kJ/mol")
-tl.budget.add("dimer soft modes: harmonic instead of Grimme", harmonic.dG - reference.dG, "acetic acid dimer", part=9)
+tl.budget.add("dimer soft modes: harmonic instead of Grimme", harmonic.dG - reference.dG)
+tl.budget.add("dimer soft modes: Truhlar instead of Grimme", truhlar.dG - reference.dG)
 
 RUN_DFT = False
 if RUN_DFT:
@@ -98,7 +99,8 @@ if RUN_DFT:
     ]
     dft = dimerisation(energies=dft_energies)
     print(f"B3LYP-D4 energies: ΔH = {dft.dH:.1f} kJ/mol, ΔG = {dft.dG:.1f} kJ/mol")
-    tl.budget.add("dimer binding energy: GFN2-xTB instead of B3LYP-D4", reference.dG - dft.dG, "acetic acid dimer", part=9)
+    tl.budget.add("dimer binding energy: GFN2-xTB instead of B3LYP-D4", reference.dG - dft.dG)
+tl.budget.plot(title="acetic acid dimer");
 
 # %% [markdown]
 # ## Step 4: Repair and answer
@@ -111,12 +113,8 @@ T_try = 400.0  # K: change this value and run the cell again
 print(f"T = {T_try:.0f} K: ΔG = {dimerisation(T=T_try).dG:.2f} kJ/mol")
 
 # %% [markdown]
-# Finish with the error budget. The answer is a number with its uncertainty: the
-# temperature, how far it moves when each suspect is varied, and which assumption
-# dominates.
-
-# %%
-tl.budget.plot();
+# Finish with the error budget of Step 3. The answer is a number with its uncertainty: the
+# temperature, how far it moves when each suspect is varied, and which assumption dominates.
 
 # %% [markdown]
 # ## Ideas for your own question

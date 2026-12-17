@@ -5,7 +5,9 @@ estimate with the calculated value. Three points for an estimate within the
 tolerance (default: 10 % of the value), two within twice, one within four times
 the tolerance. The first estimate counts; running the cell again does not change it. If the result
 changes because a mistake in the cell was corrected, the first estimate is counted again.
-The estimates are stored next to the error budget.
+The estimates are kept across notebooks and kernel restarts, in ``estimates.json``
+next to the calculation cache (``$THERMOLAB_ESTIMATES`` selects another file; the
+notebook tests use it to keep their estimates out of yours).
 """
 
 from __future__ import annotations
@@ -13,13 +15,17 @@ from __future__ import annotations
 import json
 import math
 import numbers
+import os
+from pathlib import Path
 
-from . import budget
+from . import cache
 from ._options import InvalidInput
 
 
-def _path():
-    return budget._path().with_name("estimates.json")
+def _path() -> Path:
+    if "THERMOLAB_ESTIMATES" in os.environ:
+        return Path(os.environ["THERMOLAB_ESTIMATES"]).expanduser()
+    return cache.directory() / "estimates.json"
 
 
 def _load() -> dict:
@@ -84,15 +90,30 @@ def estimate(name: str, estimate, value: float, unit: str = "", tolerance: float
     print(f"({rule})")
 
 
+def record_best(name: str, found: float, value: float, unit: str, tolerance: float) -> int:
+    """Count a result of a game, where the best attempt counts; returns its points."""
+    entries = _load()
+    score = points(found, value, tolerance)
+    if name not in entries or score > entries[name]["points"]:
+        entries[name] = {"estimate": found, "value": value, "unit": unit, "points": score}
+        path = _path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(entries, indent=1, ensure_ascii=False))
+    return score
+
+
 def estimates():
     """Table of all estimates so far."""
     import pandas as pd
 
     entries = _load()
+    if entries:
+        total = sum(e["points"] for e in entries.values())
+        print(f"total: {total} of {3 * len(entries)} points")
     rows = [
         {
             "quantity": name,
-            "your estimate": f"{e['estimate']:g} {e['unit']}",
+            "your estimate": f"{e['estimate']:.4g} {e['unit']}",
             "result": f"{e['value']:.4g} {e['unit']}",
             "points": e["points"],
         }
